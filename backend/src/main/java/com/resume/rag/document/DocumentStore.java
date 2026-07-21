@@ -94,6 +94,15 @@ public class DocumentStore {
         );
     }
 
+    public boolean existsByFileName(String fileName) {
+        Integer count = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM documents WHERE LOWER(file_name) = LOWER(?)",
+                Integer.class,
+                fileName
+        );
+        return count != null && count > 0;
+    }
+
     public List<DocumentChunk> findChunksByDocumentId(String documentId) {
         return jdbcTemplate.query(
                 """

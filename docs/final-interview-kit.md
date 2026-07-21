@@ -58,12 +58,13 @@
 2. 展示后端在线状态。
 3. 上传一份 Markdown 文档。
 4. 展示文档列表、字符数和 chunk 数。
-5. 点击“只检索”，展示关键词命中的 chunks。
-6. 点击“向量检索”，展示 embedding 相似度检索结果。
-7. 点击“发送”，展示 DeepSeek 回答。
-8. 展示引用来源，说明回答不是凭空生成。
-9. 打开 MySQL / DBeaver，展示 documents 和 document_chunks。
-10. 简单说明部署方案：Cloudflare Tunnel 演示，Linux + Nginx 生产式部署。
+5. 打开文档详情，展示后端真实返回的 chunks 和切分位置。
+6. 点击“只检索”，展示关键词命中的 chunks。
+7. 点击“向量检索”，展示 embedding 相似度检索结果。
+8. 点击“发送”，展示 DeepSeek 回答。
+9. 展示引用来源和问答历史，说明回答依据可以恢复和追溯。
+10. 打开 MySQL / DBeaver，展示 documents、document_chunks、chat_history 和 chat_history_citations。
+11. 简单说明部署方案：Cloudflare Tunnel 演示，Linux + Nginx 生产式部署。
 ```
 
 ## 7. 架构讲法
@@ -195,7 +196,7 @@ RESTful API：文档、检索、聊天、embedding debug 接口
 - 接入真实 embedding 模型。
 - 使用向量数据库。
 - 支持 PDF 解析。
-- 增加问答历史。
+- 为问答历史增加分页和按关键词筛选。
 - 增加用户权限。
 - 使用 Docker Compose 部署。
 

@@ -48,6 +48,10 @@ public class DocumentService {
             throw new IllegalArgumentException("当前只支持 TXT 和 Markdown 文件。");
         }
 
+        if (documentStore.existsByFileName(originalFileName)) {
+            throw new IllegalArgumentException("已存在同名文档，请先删除旧文档或修改文件名后再上传。");
+        }
+
         String content = readText(file);
         if (content.isBlank()) {
             throw new IllegalArgumentException("文件内容不能为空。");
