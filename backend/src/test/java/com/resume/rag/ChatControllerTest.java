@@ -10,6 +10,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -71,5 +73,47 @@ class ChatControllerTest {
                 .andExpect(jsonPath("$.data.citations[0].chunkIndex").value(0))
                 .andExpect(jsonPath("$.data.citations[0].score").exists())
                 .andExpect(jsonPath("$.data.citations[0].preview").exists());
+    }
+
+    @Test
+    void chatHistoryCanBeListedAndCleared() throws Exception {
+        mockMvc.perform(delete("/api/chat/history"))
+                .andExpect(status().isOk());
+
+        MockMultipartFile file = new MockMultipartFile(
+                "file",
+                "history-citation.md",
+                "text/markdown",
+                "historysnapshotkeyword 用于验证问答历史能够恢复引用来源。".getBytes(StandardCharsets.UTF_8)
+        );
+        mockMvc.perform(multipart("/api/documents/upload").file(file))
+                .andExpect(status().isOk());
+
+        String body = """
+                {
+                  "question": "historysnapshotkeyword",
+                  "model": "deepseek-v4-flash",
+                  "temperature": 0.3,
+                  "maxTokens": 512
+                }
+                """;
+
+        mockMvc.perform(post("/api/chat")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/chat/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].question").value("historysnapshotkeyword"))
+                .andExpect(jsonPath("$.data[0].answer").exists())
+                .andExpect(jsonPath("$.data[0].model").value("deepseek-v4-flash"))
+                .andExpect(jsonPath("$.data[0].citationCount").value(1))
+                .andExpect(jsonPath("$.data[0].citations[0].fileName").value("history-citation.md"))
+                .andExpect(jsonPath("$.data[0].citations[0].chunkIndex").value(0));
+
+        mockMvc.perform(delete("/api/chat/history"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true));
     }
 }

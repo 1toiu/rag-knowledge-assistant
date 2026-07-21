@@ -65,6 +65,30 @@ class DocumentControllerTest {
     }
 
     @Test
+    void uploadRejectsDuplicateFileName() throws Exception {
+        MockMultipartFile firstFile = new MockMultipartFile(
+                "file",
+                "duplicate-notes.md",
+                "text/markdown",
+                "# First version".getBytes(StandardCharsets.UTF_8)
+        );
+        MockMultipartFile duplicateFile = new MockMultipartFile(
+                "file",
+                "duplicate-notes.md",
+                "text/markdown",
+                "# Second version".getBytes(StandardCharsets.UTF_8)
+        );
+
+        mockMvc.perform(multipart("/api/documents/upload").file(firstFile))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(multipart("/api/documents/upload").file(duplicateFile))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("已存在同名文档，请先删除旧文档或修改文件名后再上传。"));
+    }
+
+    @Test
     void uploadSplitsLongTextIntoChunks() throws Exception {
         String text = "RAG ".repeat(260);
         MockMultipartFile file = new MockMultipartFile(

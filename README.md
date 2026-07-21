@@ -13,11 +13,12 @@
 - 文本解析：按 UTF-8 读取文本，返回字符数和预览片段。
 - 文本切分：按 500 字符切分 chunk，保留 80 字符 overlap。
 - H2 持久化：使用 `JdbcTemplate` 保存 documents 和 document_chunks，后端重启后文档不会丢失。
-- 文档管理：支持查询文档列表和删除文档，删除文档时对应 chunks 会通过外键级联删除。
+- 文档管理：支持查询、删除和同名文件校验，可在前端查看每个 chunk 的内容、字符数和位置范围。
 - 关键词检索版 RAG：从 chunks 中检索 Top-K 相关片段并拼入 prompt。
 - 中文检索优化：对中文问题做轻量 2-gram 匹配。
 - 引用来源：返回文件名、chunk 编号、score 和片段预览。
 - 检索调试：可以只检索不调用大模型，用于节省 API 额度并排查 RAG 链路。
+- 问答历史持久化：保存每次提问、回答、模型和引用来源快照，支持前端恢复查看与清空。
 
 ## 技术栈
 
@@ -150,6 +151,8 @@ backend/data/ragdb.mv.db
 
 - `documents`：保存文档元信息和原始文本。
 - `document_chunks`：保存每个文档切分后的 chunk。
+- `chat_history`：保存问答历史、模型名称、引用数量和创建时间。
+- `chat_history_citations`：保存历史回答对应的文件、chunk、分数和片段预览。
 
 `backend/data/` 已加入 `.gitignore`，本地数据不会被提交。
 
@@ -217,6 +220,13 @@ Content-Type: application/json
 }
 ```
 
+问答历史：
+
+```text
+GET /api/chat/history
+DELETE /api/chat/history
+```
+
 检索调试：
 
 ```text
@@ -257,14 +267,18 @@ LLM request completed
 
 - 当前数据库是本地 H2，适合学习和演示，不是生产级数据库。
 - 当前只支持 TXT 和 Markdown，暂不支持 PDF。
-- 当前检索是关键词检索，不是 embedding 向量检索。
-- 当前问答历史还没有持久化。
-- 当前没有用户权限和部署配置。
+- 问答主链路使用关键词检索，向量检索当前作为 hashing embedding 对比实验。
+- 当前没有用户权限和 Docker 自动化部署。
 
 ## 后续计划
 
-- 接入 embedding 和向量数据库。
+- 将调试版 hashing embedding 替换为真实 embedding 模型。
 - 支持 PDF 解析。
-- 增加文档详情页面。
-- 持久化问答历史。
-- 增加 Docker 部署和项目截图。
+- 补齐系统架构图、数据库 E-R 图和固定演示数据。
+- 增加 Docker Compose 部署和项目截图。
+
+## 毕业设计材料
+
+- 固定演示知识库：`docs/demo-knowledge-base.md`
+- 答辩说明与系统图：`docs/graduation-defense-guide.md`
+- 论文核心材料：`docs/thesis-core-materials.md`
