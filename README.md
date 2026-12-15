@@ -1,5 +1,7 @@
 # 智库问答
 
+[查看功能变更、验证结果和待办事项](CHANGELOG.md)
+
 基于 Spring Boot + Vue + DeepSeek 的本地知识库 RAG 问答系统。
 
 这个项目用于学习和展示大模型应用开发能力。系统支持上传 TXT/Markdown 文档，后端读取文本、切分 chunk，并使用 H2 + JdbcTemplate 持久化文档和 chunks。用户提问时，后端先检索相关 chunk，再把上下文拼入 prompt 调用 DeepSeek，最后返回回答和结构化引用来源。
