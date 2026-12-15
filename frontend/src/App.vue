@@ -475,15 +475,576 @@ function handleEscape(event) {
   }
 }
 
+async function uploadDocument(event) {
+  const file = event.target.files?.[0];
+  if (!file || isUploading.value) return;
+
+  isUploading.value = true;
+  uploadMessage.value = `æ­£åœ¨ä¸Šä¼  ${file.name}`;
+
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(`${apiBaseUrl}/api/documents/upload`, {
+      method: "POST",
+      body: formData,
+    });
+
+    const result = await response.json();
+    if (!response.ok || result?.success === false) {
+      throw new Error(result?.message || `HTTP ${response.status}`);
+    }
+
+    const uploaded = result.data;
+    uploadMessage.value = `${uploaded.fileName} è§£ææˆåŠŸï¼Œ${uploaded.charCount} ä¸ªå­—ç¬¦ï¼Œåˆ‡åˆ†ä¸º ${uploaded.chunkCount} ä¸ª chunkã€‚é¢„è§ˆï¼š${uploaded.preview}`;
+    await loadDocuments();
+  } catch (error) {
+    uploadMessage.value = error instanceof Error ? `ä¸Šä¼ å¤±è´¥ï¼š${error.message}` : "ä¸Šä¼ å¤±è´¥";
+  } finally {
+    isUploading.value = false;
+    event.target.value = "";
+  }
+}
+
+async function deleteDocument(document) {
+  if (deletingDocumentId.value) return;
+
+  const confirmed = window.confirm(`ç¡®å®šåˆ é™¤ã€Š${document.fileName}ã€‹å—ï¼Ÿå¯¹åº” chunks ä¹Ÿä¼šä¸€èµ·åˆ é™¤ã€‚`);
+  if (!confirmed) return;
+
+  deletingDocumentId.value = document.documentId;
+
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/documents/${document.documentId}`, {
+      method: "DELETE",
+    });
+    const result = await response.json();
+    if (!response.ok || result?.success === false) {
+      throw new Error(result?.message || `HTTP ${response.status}`);
+    }
+
+    documents.value = documents.value.filter((item) => item.documentId !== document.documentId);
+    uploadMessage.value = `å·²åˆ é™¤ ${document.fileName}`;
+  } catch (error) {
+    uploadMessage.value = error instanceof Error ? `åˆ é™¤å¤±è´¥ï¼š${error.message}` : "åˆ é™¤å¤±è´¥";
+  } finally {
+    deletingDocumentId.value = "";
+  }
+}
+
+const historyError = ref("");
+
 async function loadChatHistory() {
-  isLoadingHistorßo5¶‰ËkºwµçeÍUÁ±½…‘¥¹œ€ü€‹’â+’òƒ’â´ˆ€è€‹’â+’òƒšZš†Œˆõô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰ÕÁ±½…µµ•ÍÍ…”ˆùíìÕÁ±½…‘5•ÍÍ…”õôğ½‘¥Øø((€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰µ•ÑÉ¥Ìˆø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÍÁ…¸ûšZš†šVÀğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì‘½Õµ•¹ÑÌ¹±•¹Ñ õôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÍÁ…¸ù¡Õ¹­Ìğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ñÍÑÉ½¹œùíìÑ½Ñ…±¡Õ¹­Ìõôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÍÁ…¸ûšï–¶_²˜ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ñÍÑÉ½¹œùíìÑ½Ñ…±¡…É…Ñ•ÉÌõôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµ±¥ÍĞˆø(€€€€€€€€€€€€ñ‘¥ØØµ¥˜ô‰¥Í1½…‘¥¹½Õµ•¹ÑÌˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆûš¶–r£–*ƒ¢ö÷šZš†–"_¢† ¸¸¸ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥ØØµ•±Í”µ¥˜ôˆ…‘½Õµ•¹ÑÌ¹±•¹Ñ ˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆø(€€€€€€€€€€€€€ƒ¢şcšÊ‡šr'šZš†–#’â+’òƒ’â’â¨5…É­‘½İ¸ƒš"XQaPƒšZ’îÛ(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ…ÉÑ¥±”(€€€€€€€€€€€€€Øµ™½Èô‰‘½Œ¥¸‘½Õµ•¹ÑÌˆ(€€€€€€€€€€€€€Øµ•±Í”(€€€€€€€€€€€€€€é­•äô‰‘½Œ¹‘½Õµ•¹Ñ%ˆ(€€€€€€€€€€€€€±…ÍÌô‰‘½Õµ•¹ĞµÉ½Üˆ(€€€€€€€€€€€€ø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰™¥±”µÑåÁ”ˆ€é±…ÍÌô‰‘½Œ¹•áÑ•¹Í¥½¸ˆùíì‘½Œ¹ÑåÁ”õôğ½‘¥Øø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰™¥±”µµ…¥¸ˆø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì‘½Œ¹™¥±•9…µ”õôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì‘½Œ¹ÕÁ‘…Ñ•‘Ğõôƒ
-Üíì‘½Œ¹¡…É½Õ¹Ğõôƒ–¶_²˜ƒ
-Üíì‘½Œ¹¡Õ¹­½Õ¹Ğõô¡Õ¹­Ìğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍµ…±°ùíì‘½Œ¹ÁÉ•Ù¥•Üõôğ½Íµ…±°ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµ…Ñ¥½¹Ìˆø(€€€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÌô‰ÍÑ…ÑÕÌˆû–ŞË¢šz@ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸½µÁ…Ğµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€±¥¬ô‰½Á•¹½Õµ•¹Ñ•Ñ…¥±Ì¡‘½Œ¤ˆ(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€ƒš~—r,¡Õ¹­Ì(€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€±…ÍÌô‰‘…¹•Èµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€é‘¥Í…‰±•ô‰‘•±•Ñ¥¹½Õµ•¹Ñ%€ôôô‘½Œ¹‘½Õµ•¹Ñ%ˆ(€€€€€€€€€€€€€€€€€±¥¬ô‰‘•±•Ñ•½Õµ•¹Ğ¡‘½Œ¤ˆ(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€íì‘•±•Ñ¥¹½Õµ•¹Ñ%€ôôô‘½Œ¹‘½Õµ•¹Ñ%€ü€‹–"ƒ¦f“’â´ˆ€è€‹–"ƒ¦fˆõô(€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½…ÉÑ¥±”ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Å„µÁ…¹•°ˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…¹•°µ¡•…‘¥¹œ½µÁ…Ğˆø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½ÜˆùI¡…Ğğ½Àø(€€€€€€€€€€€€€€ñ Èûšfë¢÷¦^»¶Pğ½ Èø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰É…œµ½¹ÑÉ½±Ìˆø(€€€€€€€€€€€€€€ñ±…‰•°ø(€€€€€€€€€€€€€€€ƒ¢Â¢¾TQ½Àµ,(€€€€€€€€€€€€€€€€ñ¥¹ÁÕĞØµµ½‘•°ô‰Ñ½Á,ˆÑåÁ”ô‰É…¹”ˆµ¥¸ôˆÄˆµ…àôˆÄÀˆ€¼ø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíìÑ½Á,õôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€ğ½±…‰•°ø(€€€€€€€€€€€€€€ñÍÁ…¸±…ÍÌô‰É•ÑÉ¥•Ù…°µ‰…‘”ˆû¦^»¶S’âï¦Nû¢Ş¿¾òk–Ï¦R»¢¾7šÒˆğ½ÍÁ…¸ø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰¡…ĞµÑ¡É•…ˆø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰µ•ÍÍ…”ÕÍ•Èµµ•ÍÍ…”ˆø(€€€€€€€€€€€€€íì±…ÍÑEÕ•ÍÑ¥½¸õô(€€€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€€€ñ…ÉÑ¥±”±…ÍÌô‰…¹Íİ•Èµ…Éˆø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰…¹Íİ•Èµ¡•…‘•Èˆø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œù$ƒ–n{¶Pğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì…¹Íİ•ÉMÑ…ÑÕÌõôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€€€€€ñÀ±…ÍÌô‰…¹Íİ•ÈµÑ•áĞˆùíì¡…Ñ¹Íİ•Èõôğ½Àø((€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Í½ÕÉ•Ìˆø(€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Í½ÕÉ”µÑ¥Ñ±”ˆø(€€€€€€€€€€€€€€€€€ƒ–òWR£šv—šê@(€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùíìÉ•ÑÉ¥•Ù…±5½‘”õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€ñ‘¥ØØµ¥˜ôˆ…¡…Ñ¥Ñ…Ñ¥½¹Ì¹±•¹Ñ ˆ±…ÍÌô‰Í½ÕÉ”µ•µÁÑäˆø(€€€€€€€€€€€€€€€€€ƒ–öO–&7–n{¶Sšjšr«îG–ºk~—¢¾–êO–òWR£¾ò3’â+’òƒšZš†–æÛšÒ‹–B;’òk–ÆW’ër–º{šv—šêC(€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€ñ‘¥Ø(€€€€€€€€€€€€€€€€€Øµ™½Èô‰¥Ñ…Ñ¥½¸¥¸¡…Ñ¥Ñ…Ñ¥½¹Ìˆ(€€€€€€€€€€€€€€€€€€é­•äô‰€‘í¥Ñ…Ñ¥½¸¹¡Õ¹­%€üü¥Ñ…Ñ¥½¸¹™¥±•9…µ•ô´‘í¥Ñ…Ñ¥½¸¹¡Õ¹­%¹‘•áõ€ˆ(€€€€€€€€€€€€€€€€€±…ÍÌô‰Í½ÕÉ”µ¥Ñ•´ˆ(€€€€€€€€€€€€€€€€€€é±…ÍÌô‰ìÙ•Ñ½Èè¥Ñ…Ñ¥½¸¹µ½‘”€ôôô€Ù•Ñ½Èœôˆ(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì¥Ñ…Ñ¥½¸¹™¥±•9…µ”õô€¡Õ¹¬µíì¥Ñ…Ñ¥½¸¹¡Õ¹­%¹‘•àõôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì¥Ñ…Ñ¥½¸¹ÁÉ•Ù¥•Üõôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€ñ•´ùÍ½É”íì¥Ñ…Ñ¥½¸¹Í½É”õôğ½•´ø(€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½…ÉÑ¥±”ø(€€€€€€€€€€ğ½‘¥Øø((€€€€€€€€€€ñ™½É´±…ÍÌô‰¡…Ğµ¥¹ÁÕĞˆÍÕ‰µ¥Ğ¹ÁÉ•Ù•¹Ğô‰Í•¹‘EÕ•ÍÑ¥½¸ˆø(€€€€€€€€€€€€ñ¥¹ÁÕĞ(€€€€€€€€€€€€€Øµµ½‘•°ô‰ÅÕ•ÍÑ¥½¸ˆ(€€€€€€€€€€€€€…É¥„µ±…‰•°ô‹¢úO–—¦^»¦Š`ˆ(€€€€€€€€€€€€€Á±…•¡½±‘•Èô‹R£’â'–>—¢¾w¢¦(Iƒjš‚ã–şšÖ¢/ˆ(€€€€€€€€€€€€¼ø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€é‘¥Í…‰±•ô‰¥ÍI•ÑÉ¥•Ù¥¹œñğ¥ÍY•Ñ½ÉI•ÑÉ¥•Ù¥¹œñğ¥ÍM•¹‘¥¹œˆ(€€€€€€€€€€€€€±¥¬ô‰‘•‰ÕI•ÑÉ¥•Ù…°ˆ(€€€€€€€€€€€€ø(€€€€€€€€€€€€€íì¥ÍI•ÑÉ¥•Ù¥¹œ€ü€‹šÒ‹’â´ˆ€è€‹–>«šÒˆˆõô(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸Ù•Ñ½Èµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€é‘¥Í…‰±•ô‰¥ÍI•ÑÉ¥•Ù¥¹œñğ¥ÍY•Ñ½ÉI•ÑÉ¥•Ù¥¹œñğ¥ÍM•¹‘¥¹œˆ(€€€€€€€€€€€€€±¥¬ô‰‘•‰ÕY•Ñ½ÉI•ÑÉ¥•Ù…°ˆ(€€€€€€€€€€€€ø(€€€€€€€€€€€€€íì¥ÍY•Ñ½ÉI•ÑÉ¥•Ù¥¹œ€ü€‹–BG¦?’â´ˆ€è€‹–BG¦?šÒˆˆõô(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰ÍÕ‰µ¥Ğˆ±…ÍÌô‰ÁÉ¥µ…Éäµ‰ÕÑÑ½¸ˆ€é‘¥Í…‰±•ô‰¥ÍM•¹‘¥¹œˆø(€€€€€€€€€€€€€íì¥ÍM•¹‘¥¹œ€ü€‹–>G¦’â´ˆ€è€‹–>G¦ˆõô(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€ğ½™½É´ø(€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€ñÍ•Ñ¥½¸Øµ•±Í”µ¥˜ô‰…Ñ¥Ù•A…”€ôôô€±¥‰É…Éäœˆ±…ÍÌô‰Á…”µ½¹Ñ•¹Ğˆø(€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…”µ¡•É¼ˆø(€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆùíì…Ñ¥Ù•9…Ø¹•å•‰É½Üõôğ½Àø(€€€€€€€€€€ñ Äùíì…Ñ¥Ù•9…Ø¹Ñ¥Ñ±”õôğ½ Äø(€€€€€€€€€€ñÍÁ…¸ùíì…Ñ¥Ù•9…Ø¹‘•ÍÉ¥ÁÑ¥½¸õôğ½ÍÁ…¸ø(€€€€€€€€ğ½‘¥Øø((€€€€€€€€ñ‘¥Ø±…ÍÌô‰ÍÕµµ…ÉäµÉ¥ˆø(€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€ñÍÁ…¸ûšZš†šïšVÀğ½ÍÁ…¸ø(€€€€€€€€€€€€ñÍÑÉ½¹œùíì‘½Õµ•¹ÑÌ¹±•¹Ñ õôğ½ÍÑÉ½¹œø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€ñÍÁ…¸ù¡Õ¹¬ƒšïšVÀğ½ÍÁ…¸ø(€€€€€€€€€€€€ñÍÑÉ½¹œùíìÑ½Ñ…±¡Õ¹­Ìõôğ½ÍÑÉ½¹œø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€ñÍÁ…¸û–¶_²›šï¦<ğ½ÍÁ…¸ø(€€€€€€€€€€€€ñÍÑÉ½¹œùíìÑ½Ñ…±¡…É…Ñ•ÉÌõôğ½ÍÑÉ½¹œø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€ñÍÁ…¸ûšršZÃšZš†Œğ½ÍÁ…¸ø(€€€€€€€€€€€€ñÍÑÉ½¹œùíì±…Ñ•ÍÑ½Õµ•¹Ğü¹™¥±•9…µ”ñğ€‹šjš^€ˆõôğ½ÍÑÉ½¹œø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€ğ½‘¥Øø((€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Á…”µÁ…¹•°ˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…¹•°µ¡•…‘¥¹œˆø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù½Õµ•¹ÑÌğ½Àø(€€€€€€€€€€€€€€ñ ÈûšZš†šâ–6Tğ½ Èø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸±…ÍÌô‰ÁÉ¥µ…Éäµ‰ÕÑÑ½¸ˆÑåÁ”ô‰‰ÕÑÑ½¸ˆ€é‘¥Í…‰±•ô‰¥ÍUÁ±½…‘¥¹œˆ±¥¬ô‰½Á•¹¥±•A¥­•Èˆø(€€€€€€€€€€€€€íì¥ÍUÁ±½…‘¥¹œ€ü€‹’â+’òƒ’â´ˆ€è€‹’â+’òƒšZš†Œˆõô(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµ±¥ÍĞˆø(€€€€€€€€€€€€ñ‘¥ØØµ¥˜ôˆ…‘½Õµ•¹ÑÌ¹±•¹Ñ ˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆûšjš^ƒšZš†ğ½‘¥Øø(€€€€€€€€€€€€ñ…ÉÑ¥±”Øµ™½Èô‰‘½Œ¥¸‘½Õµ•¹ÑÌˆØµ•±Í”€é­•äô‰‘½Œ¹‘½Õµ•¹Ñ%ˆ±…ÍÌô‰‘½Õµ•¹ĞµÉ½Üİ¥‘”ˆø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰™¥±”µÑåÁ”ˆ€é±…ÍÌô‰‘½Œ¹•áÑ•¹Í¥½¸ˆùíì‘½Œ¹ÑåÁ”õôğ½‘¥Øø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰™¥±”µµ…¥¸ˆø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì‘½Œ¹™¥±•9…µ”õôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ñÍÁ…¸ù%íì‘½Œ¹‘½Õµ•¹Ñ%õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍµ…±°ùíì‘½Œ¹ÁÉ•Ù¥•Üõôğ½Íµ…±°ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµ…Ñ¥½¹Ì±¥‰É…Éäµ…Ñ¥½¹Ìˆø(€€€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµµ•Ñ„ˆø(€€€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì‘½Œ¹ÕÁ‘…Ñ•‘Ğõôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì‘½Œ¹¡Õ¹­½Õ¹Ğõô¡Õ¹­Ìğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸½µÁ…Ğµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€±¥¬ô‰½Á•¹½Õµ•¹Ñ•Ñ…¥±Ì¡‘½Œ¤ˆ(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€ƒš~—r/¢¾›š(€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€€€€€±…ÍÌô‰‘…¹•Èµ‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€€€€€€é‘¥Í…‰±•ô‰‘•±•Ñ¥¹½Õµ•¹Ñ%€ôôô‘½Œ¹‘½Õµ•¹Ñ%ˆ(€€€€€€€€€€€€€€€€€±¥¬ô‰‘•±•Ñ•½Õµ•¹Ğ¡‘½Œ¤ˆ(€€€€€€€€€€€€€€€€ø(€€€€€€€€€€€€€€€€€íì‘•±•Ñ¥¹½Õµ•¹Ñ%€ôôô‘½Œ¹‘½Õµ•¹Ñ%€ü€‹–"ƒ¦f“’â´ˆ€è€‹–"ƒ¦fˆõô(€€€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½…ÉÑ¥±”ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€ñÍ•Ñ¥½¸Øµ•±Í”µ¥˜ô‰…Ñ¥Ù•A…”€ôôô€±½Ìœˆ±…ÍÌô‰Á…”µ½¹Ñ•¹Ğˆø(€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…”µ¡•É¼ˆø(€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆùíì…Ñ¥Ù•9…Ø¹•å•‰É½Üõôğ½Àø(€€€€€€€€€€ñ Äùíì…Ñ¥Ù•9…Ø¹Ñ¥Ñ±”õôğ½ Äø(€€€€€€€€€€ñÍÁ…¸ùíì…Ñ¥Ù•9…Ø¹‘•ÍÉ¥ÁÑ¥½¸õôğ½ÍÁ…¸ø(€€€€€€€€ğ½‘¥Øø((€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Á…”µÁ…¹•°ˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…¹•°µ¡•…‘¥¹œˆø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù•‰Õœ!¥ÍÑ½Éäğ½Àø(€€€€€€€€€€€€€€ñ Èûšr³š²‡¢Â¢¾W¢ºÃ–öTğ½ Èø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸ˆÑåÁ”ô‰‰ÕÑÑ½¸ˆ±¥¬ô‰É•ÑÉ¥•Ù…±I•½É‘Ì€ômtˆûšâ¦ë¢ºÃ–öTğ½‰ÕÑÑ½¸ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰É•½Éµ±¥ÍĞˆø(€€€€€€€€€€€€ñ‘¥ØØµ¥˜ôˆ…É•ÑÉ¥•Ù…±I•½É‘Ì¹±•¹Ñ ˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆø(€€€€€€€€€€€€€ƒšjš^ƒ¢ºÃ–öW–n{–"Ãšfë¢÷¦^»¶S¦†×
-ç–ïŠs–>«šÒ‹Šwš"[Šs–BG¦?šÒ‹Šw–B;¾ò3¢şg¦3’òk–ë:Ã¢ºÃ–öW(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ…ÉÑ¥±”Øµ™½Èô‰É•½É¥¸É•ÑÉ¥•Ù…±I•½É‘ÌˆØµ•±Í”€é­•äô‰É•½É¹¥ˆ±…ÍÌô‰É•½ÉµÉ½Üˆø(€€€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíìÉ•½É¹ÑåÁ”õ÷šÒˆğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíìÉ•½É¹É•…Ñ•‘Ğõôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ñÀùíìÉ•½É¹ÅÕ•Éäõôğ½Àø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰É•½ÉµÍÑ…ÑÌˆø(€€€€€€€€€€€€€€€€ñÍÁ…¸û–F÷’â´íìÉ•½É¹µ…Ñ¡•‘½Õ¹Ğõôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùQ½ÀíìÉ•½É¹Ñ½Á¥±•9…µ”õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùÍ½É”íìÉ•½É¹Ñ½ÁM½É”õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍÁ…¸Øµ¥˜ô‰É•½É¹‘¥µ•¹Í¥½¸ˆûîÓ–ê˜íìÉ•½É¹‘¥µ•¹Í¥½¸õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½…ÉÑ¥±”ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Á…”µÁ…¹•°ˆø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…¹•°µ¡•…‘¥¹œˆø(€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù¡…Ğ!¥ÍÑ½Éäğ½Àø(€€€€€€€€€€€€€€ñ Èû¦^»¶S–:–>Èğ½ Èø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰¡¥ÍÑ½Éäµ…Ñ¥½¹Ìˆø(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸±…ÍÌô‰Í•½¹‘…Éäµ‰ÕÑÑ½¸ˆÑåÁ”ô‰‰ÕÑÑ½¸ˆ±¥¬ô‰±½…‘¡…Ñ!¥ÍÑ½Éäˆû–"ßšZÀğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€€€ñ‰ÕÑÑ½¸±…ÍÌô‰‘…¹•Èµ‰ÕÑÑ½¸ˆÑåÁ”ô‰‰ÕÑÑ½¸ˆ€é‘¥Í…‰±•ô‰¥Í±•…É¥¹!¥ÍÑ½Éäˆ±¥¬ô‰±•…É¡…Ñ!¥ÍÑ½Éäˆø(€€€€€€€€€€€€€€€íì¥Í±•…É¥¹!¥ÍÑ½Éä€ü€‹šâ¦ë’â´ˆ€è€‹šâ¦ë–:–>Èˆõô(€€€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰É•½Éµ±¥ÍĞˆø(€€€€€€€€€€€€ñ‘¥ØØµ¥˜ô‰¥Í1½…‘¥¹!¥ÍÑ½Éäˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆûš¶–r£–*ƒ¢ö÷¦^»¶S–:–>È¸¸¸ğ½‘¥Øø(€€€€€€€€€€€€ñ‘¥ØØµ•±Í”µ¥˜ôˆ…¡…Ñ!¥ÍÑ½Éä¹±•¹Ñ ˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆûšjš^ƒ¦^»¶S–:–>Ë–º3š"C’âš²‡–>G¦–B;¾ò3¢şg¦3’òk¢«–*£¢ºÃ–öW¦^»¦Šc–J3–n{¶Sğ½‘¥Øø(€€€€€€€€€€€€ñ‰ÕÑÑ½¸(€€€€€€€€€€€€€Øµ™½Èô‰¥Ñ•´¥¸¡…Ñ!¥ÍÑ½Éäˆ(€€€€€€€€€€€€€Øµ•±Í”(€€€€€€€€€€€€€€é­•äô‰¥Ñ•´¹¥ˆ(€€€€€€€€€€€€€±…ÍÌô‰¡¥ÍÑ½ÉäµÉ½Üˆ(€€€€€€€€€€€€€ÑåÁ”ô‰‰ÕÑÑ½¸ˆ(€€€€€€€€€€€€€±¥¬ô‰½Á•¹¡…Ñ!¥ÍÑ½Éä¡¥Ñ•´¤ˆ(€€€€€€€€€€€€ø(€€€€€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€€€€€ñÍÑÉ½¹œùíì¥Ñ•´¹ÅÕ•ÍÑ¥½¸õôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì¥Ñ•´¹É•…Ñ•‘Ñ1…‰•°õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€€€ñÀùíì¥Ñ•´¹…¹Íİ•Èõôğ½Àø(€€€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰É•½ÉµÍÑ…ÑÌˆø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì¥Ñ•´¹µ½‘•°õôğ½ÍÁ…¸ø(€€€€€€€€€€€€€€€€ñÍÁ…¸ùíì¥Ñ•´¹¥Ñ…Ñ¥½¹½Õ¹Ğõôƒ’â«–òWR ğ½ÍÁ…¸ø(€€€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ğ½‰ÕÑÑ½¸ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€ñÍ•Ñ¥½¸Øµ•±Í”±…ÍÌô‰Á…”µ½¹Ñ•¹Ğˆø(€€€€€€€€ñ‘¥Ø±…ÍÌô‰Á…”µ¡•É¼ˆø(€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆùíì…Ñ¥Ù•9…Ø¹•å•‰É½Üõôğ½Àø(€€€€€€€€€€ñ Äùíì…Ñ¥Ù•9…Ø¹Ñ¥Ñ±”õôğ½ Äø(€€€€€€€€€€ñÍÁ…¸ùíì…Ñ¥Ù•9…Ø¹‘•ÍÉ¥ÁÑ¥½¸õôğ½ÍÁ…¸ø(€€€€€€€€ğ½‘¥Øø((€€€€€€€€ñ‘¥Ø±…ÍÌô‰Í•ÑÑ¥¹ÌµÉ¥ˆø(€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Í•ÑÑ¥¹ÌµÁ…¹•°ˆø(€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù	…­•¹ğ½Àø(€€€€€€€€€€€€ñ Èû–B;®¿šr7–*„ğ½ Èø(€€€€€€€€€€€€ñ‘°ø(€€€€€€€€€€€€€€ñ‘Ğù	…Í”UI0ğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ùíì…Á¥	…Í•UÉ°õôğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğû*Ûšğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ùíìÍÑ…ÑÕÍ1…‰•°õôƒ
-Üíì‰…­•¹‘5•ÍÍ…”õôğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğûš‚ã–şš:—–>Œğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ø½…Á¤½‘½Õµ•¹ÑÏ½…Á¤½¡…Ó½…Á¤½É•ÑÉ¥•Ù…°½Ù•Ñ½Èµ‘•‰Õœğ½‘ø(€€€€€€€€€€€€ğ½‘°ø(€€€€€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Í•ÑÑ¥¹ÌµÁ…¹•°ˆø(€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù5½‘•°ğ½Àø(€€€€€€€€€€€€ñ Èûš¢‡–z/šr7–*„ğ½ Èø(€€€€€€€€€€€€ñ‘°ø(€€€€€€€€€€€€€€ñ‘Ğù114ğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ùíì¡…Ñ5½‘•°õôğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğùµ‰•‘‘¥¹œğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ùAåÑ¡½¸Í•ÉÙ¥”ƒ
-Ü¡ÑÑÀè¼¼ÄÈÜ¸À¸À¸ÄèàÀÀÄğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğû–¾¦J—º‡Bğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ùAM-}A%}-dƒ¦k¢ş:¿–Š–>c¦?šÎ£–”ğ½‘ø(€€€€€€€€€€€€ğ½‘°ø(€€€€€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Í•ÑÑ¥¹ÌµÁ…¹•°ˆø(€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù…Ñ…‰…Í”ğ½Àø(€€€€€€€€€€€€ñ ÈûšVÃš6»–êLğ½ Èø(€€€€€€€€€€€€ñ‘°ø(€€€€€€€€€€€€€€ñ‘Ğûšr³–rÃ–ò–>Dğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ù È™¥±”‘…Ñ…‰…Í”ğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğû¦v‹¢¾W–ÆW’èğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ù5åME0ÁÉ½™¥±”ƒ
-ÜÉ…}­¹½İ±•‘”ğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğûš‚ã–ş¢† ğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ù‘½Õµ•¹ÑÏ‘½Õµ•¹Ñ}¡Õ¹­Ï¡…Ñ}¡¥ÍÑ½Éç¡…Ñ}¡¥ÍÑ½Éå}¥Ñ…Ñ¥½¹Ìğ½‘ø(€€€€€€€€€€€€ğ½‘°ø(€€€€€€€€€€ğ½Í•Ñ¥½¸ø((€€€€€€€€€€ñÍ•Ñ¥½¸±…ÍÌô‰Á…¹•°Í•ÑÑ¥¹ÌµÁ…¹•°ˆø(€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù•Á±½äğ½Àø(€€€€€€€€€€€€ñ Èû¦£öË¢¾Óšb8ğ½ Èø(€€€€€€€€€€€€ñ‘°ø(€€€€€€€€€€€€€€ñ‘ĞûšòS’ëšZçš† ğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ù±½Õ‘™±…É”QÕ¹¹•°ƒšjÓ¦rËšr³–rÃšr7–*„ğ½‘ø(€€€€€€€€€€€€€€ñ‘ĞûR’êŸšZçš† ğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ù1¥¹Õà€¬9¥¹à€¬MÁÉ¥¹œ	½½Ğ)…È€¬AåÑ¡½¸ƒšr7–*„€¬5åME0ğ½‘ø(€€€€€€€€€€€€€€ñ‘Ğù9¥¹àƒ¢3¢ÒŒğ½‘Ğø(€€€€€€€€€€€€€€ñ‘ûš&cº‡–&7®¼‘¥ÍÓ¾ò3–æÛ–>7–BG’îB€½…Á¤ƒ–"Ã–B;®¼ğ½‘ø(€€€€€€€€€€€€ğ½‘°ø(€€€€€€€€€€ğ½Í•Ñ¥½¸ø(€€€€€€€€ğ½‘¥Øø(€€€€€€ğ½Í•Ñ¥½¸ø(€€€€ğ½µ…¥¸ø((€€€€ñ‘¥Ø(€€€€€Øµ¥˜ô‰Í•±•Ñ•‘½Õµ•¹Ğˆ(€€€€€±…ÍÌô‰‘½Õµ•¹Ğµ‘¥…±½œµ‰…­‘É½Àˆ(€€€€€É½±”ô‰ÁÉ•Í•¹Ñ…Ñ¥½¸ˆ(€€€€€±¥¬¹Í•±˜ô‰±½Í•½Õµ•¹Ñ•Ñ…¥±Ìˆ(€€€€ø(€€€€€€ñÍ•Ñ¥½¸(€€€€€€€±…ÍÌô‰‘½Õµ•¹Ğµ‘¥…±½œˆ(€€€€€€€É½±”ô‰‘¥…±½œˆ(€€€€€€€…É¥„µµ½‘…°ô‰ÑÉÕ”ˆ(€€€€€€€€é…É¥„µ±…‰•°ô‰€‘íÍ•±•Ñ•‘½Õµ•¹Ğ¹™¥±•9…µ•ôƒšZš†¢¾›š€ˆ(€€€€€€ø(€€€€€€€€ñ¡•…‘•È±…ÍÌô‰‘½Õµ•¹Ğµ‘¥…±½œµ¡•…‘•Èˆø(€€€€€€€€€€ñ‘¥Øø(€€€€€€€€€€€€ñÀ±…ÍÌô‰•å•‰É½Üˆù¡Õ¹¬•Ñ…¥±Ìğ½Àø(€€€€€€€€€€€€ñ ÈùíìÍ•±•Ñ•‘½Õµ•¹Ğ¹™¥±•9…µ”õôğ½ Èø(€€€€€€€€€€€€ñÍÁ…¸ø(€€€€€€€€€€€€€íìÍ•±•Ñ•‘½Õµ•¹Ğ¹¡…É½Õ¹Ğõôƒ–¶_²˜ƒ
-ÜíìÍ•±•Ñ•‘½Õµ•¹Ğ¹¡Õ¹­½Õ¹Ğõô¡Õ¹­Ìƒ
-ÜíìÍ•±•Ñ•‘½Õµ•¹Ğ¹ÕÁ‘…Ñ•‘Ğõô(€€€€€€€€€€€€ğ½ÍÁ…¸ø(€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€ñ‰ÕÑÑ½¸ÑåÁ”ô‰‰ÕÑÑ½¸ˆ…É¥„µ±…‰•°ô‹–Ï¦^·šZš†¢¾›šˆ±¥¬ô‰±½Í•½Õµ•¹Ñ•Ñ…¥±Ìˆû\ğ½‰ÕÑÑ½¸ø(€€€€€€€€ğ½¡•…‘•Èø((€€€€€€€€ñ‘¥Ø±…ÍÌô‰‘½Õµ•¹Ğµ‘¥…±½œµÍÕµµ…Éäˆø(€€€€€€€€€€ñÍÁ…¸û–"–"¢–"dğ½ÍÁ…¸ø(€€€€€€€€€€ñÍÑÉ½¹œûš¾?šº×šr–’h€ÔÀÀƒ–¶_²›¾ò3nã¦
-ï&šº×’şwVd€àÀƒ–¶_²›¦7–>€ğ½ÍÑÉ½¹œø(€€€€€€€€€€ñÀùíìÍ•±•Ñ•‘½Õµ•¹Ğ¹ÁÉ•Ù¥•Üõôğ½Àø(€€€€€€€€ğ½‘¥Øø((€€€€€€€€ñ‘¥Ø±…ÍÌô‰¡Õ¹¬µ±¥ÍĞˆø(€€€€€€€€€€ñ‘¥ØØµ¥˜ô‰¥Í1½…‘¥¹½Õµ•¹Ñ•Ñ…¥±Ìˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆûš¶–r£¢¾ï–>[šZš†–"–"îOšzp¸¸¸ğ½‘¥Øø(€€€€€€€€€€ñ‘¥ØØµ•±Í”µ¥˜ô‰‘½Õµ•¹Ñ•Ñ…¥±ÍÉÉ½Èˆ±…ÍÌô‰‘½Õµ•¹Ğµ•ÉÉ½Èˆùíì‘½Õµ•¹Ñ•Ñ…¥±ÍÉÉ½Èõôğ½‘¥Øø(€€€€€€€€€€ñ‘¥ØØµ•±Í”µ¥˜ôˆ…Í•±•Ñ•‘½Õµ•¹Ñ¡Õ¹­Ì¹±•¹Ñ ˆ±…ÍÌô‰‘½Õµ•¹Ğµ•µÁÑäˆû¢¾—šZš†šjš^ƒ–"–"îOšzsğ½‘¥Øø(€€€€€€€€€€ñ…ÉÑ¥±”Øµ™½Èô‰¡Õ¹¬¥¸Í•±•Ñ•‘½Õµ•¹Ñ¡Õ¹­ÌˆØµ•±Í”€é­•äô‰¡Õ¹¬¹¥ˆ±…ÍÌô‰¡Õ¹¬µ…Éˆø(€€€€€€€€€€€€ñ‘¥Ø±…ÍÌô‰¡Õ¹¬µ…Éµ¡•…‘•Èˆø(€€€€€€€€€€€€€€ñÍÑÉ½¹œù¡Õ¹¬íì¡Õ¹¬¹¥¹‘•àõôğ½ÍÑÉ½¹œø(€€€€€€€€€€€€€€ñÍÁ…¸ùíì¡Õ¹¬¹¡…É½Õ¹Ğõôƒ–¶_²˜ƒ
-Üƒ’ö7ö¸íì¡Õ¹¬¹ÍÑ…ÉÑ=™™Í•Ğõôµíì¡Õ¹¬¹•¹‘=™™Í•Ğõôğ½ÍÁ…¸ø(€€€€€€€€€€€€ğ½‘¥Øø(€€€€€€€€€€€€ñÀùíì¡Õ¹¬¹½¹Ñ•¹Ğõôğ½Àø(€€€€€€€€€€ğ½…ÉÑ¥±”ø(€€€€€€€€ğ½‘¥Øø(€€€€€€ğ½Í•Ñ¥½¸ø(€€€€ğ½‘¥Øø(€€ğ½‘¥Øø(ğ½Ñ•µÁ±…Ñ”ø(
+  isLoadingHistory.value = true;
+  historyError.value = "";
+  try {
+    const response = await fetch(apiBaseUrl + "/api/chat/history");
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || response.statusText);
+    chatHistory.value = result.data;
+  } catch (error) {
+    historyError.value = "åŠ è½½é—®ç­”å†å²å¤±è´¥ï¼š" + error.message;
+  } finally {
+    isLoadingHistory.value = false;
+  }
+}
+
+function openChatHistory(item) {
+  lastQuestion.value = item.question;
+  chatAnswer.value = item.answer;
+  chatCitations.value = item.citations || [];
+  answerStatus.value = "å†å²å›ç­” Â· " + item.model;
+  retrievalMode.value = "é—®ç­”å†å²";
+  setActivePage("chat");
+}
+
+async function clearChatHistory() {
+  if (!window.confirm("ç¡®å®šæ¸…ç©ºæ‰€æœ‰é—®ç­”å†å²å’Œå¼•ç”¨è®°å½•å—ï¼Ÿ")) return;
+  isClearingHistory.value = true;
+  historyError.value = "";
+  try {
+    const response = await fetch(apiBaseUrl + "/api/chat/history", { method: "DELETE" });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || response.statusText);
+    chatHistory.value = [];
+  } catch (error) {
+    historyError.value = "æ¸…ç©ºé—®ç­”å†å²å¤±è´¥ï¼š" + error.message;
+  } finally {
+    isClearingHistory.value = false;
+  }
+}
+
+onMounted(() => {
+  updateViewportState();
+  window.addEventListener("resize", updateViewportState);
+  window.addEventListener("keydown", handleEscape);
+  checkBackendHealth();
+  loadDocuments();
+  loadChatHistory();
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener("resize", updateViewportState);
+  window.removeEventListener("keydown", handleEscape);
+});
+</script>
+
+<template>
+  <div class="app-shell">
+    <input ref="fileInputRef" class="file-input" type="file" accept=".txt,.md,.markdown" @change="uploadDocument" />
+    <div v-if="sidebarMobileOpen" class="sidebar-backdrop" @click="closeSidebar"></div>
+    <aside class="sidebar"
+      :class="{ expanded: sidebarExpanded || isMobile, collapsed: !sidebarExpanded && !isMobile, mobile: isMobile, 'mobile-open': sidebarMobileOpen }"
+      @mouseenter="!isMobile && openSidebar()" @mouseleave="!isMobile && closeSidebar()">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark">æ™º</span>
+          <strong v-if="sidebarExpanded || isMobile">æ™ºåº“é—®ç­”</strong>
+        </div>
+        <button v-if="isMobile" class="sidebar-close" aria-label="å…³é—­èœå•" @click="closeSidebar">Ã—</button>
+      </div>
+      <nav class="nav-list" aria-label="ä¸»å¯¼èˆª">
+        <button v-for="item in navItems" :key="item.key" class="nav-item" :aria-label="item.label"
+          :class="{ active: activePage === item.key }" @click="setActivePage(item.key)">
+          <span class="nav-icon">{{ item.icon }}</span>
+          <span v-if="sidebarExpanded || isMobile" class="nav-label">{{ item.label }}</span>
+        </button>
+      </nav>
+    </aside>
+    <main class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button v-if="isMobile" class="menu-button" aria-label="æ‰“å¼€èœå•" @click="openSidebar">â˜°</button>
+          <strong>{{ activeNav.title }}</strong>
+        </div>
+        <div class="search-shell">
+          <div class="search-box" :class="{ active: headerSearchFocused }">
+            <input v-model="headerSearchQuery" placeholder="æœç´¢é¡µé¢ã€æ–‡æ¡£å’Œé—®ç­”" aria-label="æœç´¢"
+              @focus="handleHeaderSearchFocus" @blur="handleHeaderSearchBlur"
+              @keydown.enter="filteredHeaderSearchActions.length && applyHeaderSearchAction(filteredHeaderSearchActions[0])" />
+          </div>
+          <div v-if="headerSearchFocused" class="search-panel">
+            <button v-for="action in filteredHeaderSearchActions" :key="action.id" class="search-item"
+              @mousedown.prevent @click="applyHeaderSearchAction(action)">
+              <span class="search-item-main"><strong>{{ action.label }}</strong><span>{{ action.description }}</span></span>
+              <em>{{ action.meta }}</em>
+            </button>
+            <div v-if="!filteredHeaderSearchActions.length" class="search-empty">æœªæ‰¾åˆ°åŒ¹é…å†…å®¹</div>
+          </div>
+        </div>
+        <div class="backend-health" :class="backendStatus">
+          <span class="health-dot"></span>
+          <div>
+            <strong>{{ statusLabel }}</strong>
+            <small>{{ backendMessage }}</small>
+          </div>
+          <button type="button" @click="checkBackendHealth">åˆ·æ–°</button>
+        </div>
+        <select v-model="chatModel" aria-label="æ¨¡å‹é€‰æ‹©">
+          <option value="deepseek-v4-flash">DeepSeek V4 Flash</option>
+          <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+          <option value="deepseek-chat">DeepSeek Chat</option>
+        </select>
+      </header>
+
+      <section v-if="activePage === 'chat'" class="content-grid">
+        <section class="panel knowledge-panel">
+          <div class="panel-heading">
+            <h1>æ–‡æ¡£ç®¡ç†</h1>
+            <div class="upload-actions">
+              <button class="primary-button" type="button" :disabled="isUploading" @click="openFilePicker">
+                {{ isUploading ? "ä¸Šä¼ ä¸­" : "ä¸Šä¼ æ–‡æ¡£" }}
+              </button>
+            </div>
+          </div>
+
+          <div class="upload-message">{{ uploadMessage }}</div>
+
+          <div class="metrics">
+            <div>
+              <span>æ–‡æ¡£æ•°</span>
+              <strong>{{ documents.length }}</strong>
+            </div>
+            <div>
+              <span>chunks</span>
+              <strong>{{ totalChunks }}</strong>
+            </div>
+            <div>
+              <span>æ€»å­—ç¬¦</span>
+              <strong>{{ totalCharacters }}</strong>
+            </div>
+          </div>
+
+          <div class="document-list">
+            <div v-if="isLoadingDocuments" class="document-empty">æ­£åœ¨åŠ è½½æ–‡æ¡£åˆ—è¡¨...</div>
+            <div v-else-if="!documents.length" class="document-empty">
+              è¿˜æ²¡æœ‰æ–‡æ¡£ã€‚å…ˆä¸Šä¼ ä¸€ä¸ª Markdown æˆ– TXT æ–‡ä»¶ã€‚
+            </div>
+            <article
+              v-for="doc in documents"
+              v-else
+              :key="doc.documentId"
+              class="document-row"
+            >
+              <div class="file-type" :class="doc.extension">{{ doc.type }}</div>
+              <div class="file-main">
+                <strong>{{ doc.fileName }}</strong>
+                <span>{{ doc.updatedAt }} Â· {{ doc.charCount }} å­—ç¬¦ Â· {{ doc.chunkCount }} chunks</span>
+                <small>{{ doc.preview }}</small>
+              </div>
+              <div class="document-actions">
+                <span class="status">å·²è§£æ</span>
+                <button
+                  type="button"
+                  class="secondary-button compact-button"
+                  @click="openDocumentDetails(doc)"
+                >
+                  æŸ¥çœ‹ chunks
+                </button>
+                <button
+                  type="button"
+                  class="danger-button"
+                  :disabled="deletingDocumentId === doc.documentId"
+                  @click="deleteDocument(doc)"
+                >
+                  {{ deletingDocumentId === doc.documentId ? "åˆ é™¤ä¸­" : "åˆ é™¤" }}
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel qa-panel">
+          <div class="panel-heading compact">
+            <div>
+              <p class="eyebrow">RAG Chat</p>
+              <h2>æ™ºèƒ½é—®ç­”</h2>
+            </div>
+            <div class="rag-controls">
+              <label>
+                è°ƒè¯• Top-K
+                <input v-model="topK" type="range" min="1" max="10" />
+                <strong>{{ topK }}</strong>
+              </label>
+              <span class="retrieval-badge">é—®ç­”ä¸»é“¾è·¯ï¼šå…³é”®è¯æ£€ç´¢</span>
+            </div>
+          </div>
+
+          <div class="chat-thread">
+            <div class="message user-message">
+              {{ lastQuestion }}
+            </div>
+
+            <article class="answer-card">
+              <div class="answer-header">
+                <strong>AI å›ç­”</strong>
+                <span>{{ answerStatus }}</span>
+              </div>
+
+              <p class="answer-text">{{ chatAnswer }}</p>
+
+              <div class="sources">
+                <div class="source-title">
+                  å¼•ç”¨æ¥æº
+                  <span>{{ retrievalMode }}</span>
+                </div>
+                <div v-if="!chatCitations.length" class="source-empty">
+                  å½“å‰å›ç­”æš‚æœªç»‘å®šçŸ¥è¯†åº“å¼•ç”¨ï¼Œä¸Šä¼ æ–‡æ¡£å¹¶æ£€ç´¢åä¼šå±•ç¤ºçœŸå®æ¥æºã€‚
+                </div>
+                <div
+                  v-for="citation in chatCitations"
+                  :key="`${citation.chunkId ?? citation.fileName}-${citation.chunkIndex}`"
+                  class="source-item"
+                  :class="{ vector: citation.mode === 'vector' }"
+                >
+                  <strong>{{ citation.fileName }} #chunk-{{ citation.chunkIndex }}</strong>
+                  <span>{{ citation.preview }}</span>
+                  <em>score {{ citation.score }}</em>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <form class="chat-input" @submit.prevent="sendQuestion">
+            <input
+              v-model="question"
+              aria-label="è¾“å…¥é—®é¢˜"
+              placeholder="ç”¨ä¸‰å¥è¯è§£é‡Š RAG çš„æ ¸å¿ƒæµç¨‹ã€‚"
+            />
+            <button
+              type="button"
+              class="secondary-button"
+              :disabled="isRetrieving || isVectorRetrieving || isSending"
+              @click="debugRetrieval"
+            >
+              {{ isRetrieving ? "æ£€ç´¢ä¸­" : "åªæ£€ç´¢" }}
+            </button>
+            <button
+              type="button"
+              class="secondary-button vector-button"
+              :disabled="isRetrieving || isVectorRetrieving || isSending"
+              @click="debugVectorRetrieval"
+            >
+              {{ isVectorRetrieving ? "å‘é‡ä¸­" : "å‘é‡æ£€ç´¢" }}
+            </button>
+            <button type="submit" class="primary-button" :disabled="isSending">
+              {{ isSending ? "å‘é€ä¸­" : "å‘é€" }}
+            </button>
+          </form>
+        </section>
+      </section>
+
+      <section v-else-if="activePage === 'library'" class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <div class="summary-grid">
+          <div>
+            <span>æ–‡æ¡£æ€»æ•°</span>
+            <strong>{{ documents.length }}</strong>
+          </div>
+          <div>
+            <span>chunk æ€»æ•°</span>
+            <strong>{{ totalChunks }}</strong>
+          </div>
+          <div>
+            <span>å­—ç¬¦æ€»é‡</span>
+            <strong>{{ totalCharacters }}</strong>
+          </div>
+          <div>
+            <span>æœ€æ–°æ–‡æ¡£</span>
+            <strong>{{ latestDocument?.fileName || "æš‚æ— " }}</strong>
+          </div>
+        </div>
+
+        <section class="panel page-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Documents</p>
+              <h2>æ–‡æ¡£æ¸…å•</h2>
+            </div>
+            <button class="primary-button" type="button" :disabled="isUploading" @click="openFilePicker">
+              {{ isUploading ? "ä¸Šä¼ ä¸­" : "ä¸Šä¼ æ–‡æ¡£" }}
+            </button>
+          </div>
+          <div class="document-list">
+            <div v-if="!documents.length" class="document-empty">æš‚æ— æ–‡æ¡£ã€‚</div>
+            <article v-for="doc in documents" v-else :key="doc.documentId" class="document-row wide">
+              <div class="file-type" :class="doc.extension">{{ doc.type }}</div>
+              <div class="file-main">
+                <strong>{{ doc.fileName }}</strong>
+                <span>ID {{ doc.documentId }}</span>
+                <small>{{ doc.preview }}</small>
+              </div>
+              <div class="document-actions library-actions">
+                <div class="document-meta">
+                  <span>{{ doc.updatedAt }}</span>
+                  <strong>{{ doc.chunkCount }} chunks</strong>
+                </div>
+                <button
+                  class="secondary-button compact-button"
+                  type="button"
+                  @click="openDocumentDetails(doc)"
+                >
+                  æŸ¥çœ‹è¯¦æƒ…
+                </button>
+                <button
+                  class="danger-button"
+                  type="button"
+                  :disabled="deletingDocumentId === doc.documentId"
+                  @click="deleteDocument(doc)"
+                >
+                  {{ deletingDocumentId === doc.documentId ? "åˆ é™¤ä¸­" : "åˆ é™¤" }}
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <section v-else-if="activePage === 'logs'" class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <section class="panel page-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Debug History</p>
+              <h2>æœ¬æ¬¡è°ƒè¯•è®°å½•</h2>
+            </div>
+            <button class="secondary-button" type="button" @click="retrievalRecords = []">æ¸…ç©ºè®°å½•</button>
+          </div>
+          <div class="record-list">
+            <div v-if="!retrievalRecords.length" class="document-empty">
+              æš‚æ— è®°å½•ã€‚å›åˆ°æ™ºèƒ½é—®ç­”é¡µç‚¹å‡»â€œåªæ£€ç´¢â€æˆ–â€œå‘é‡æ£€ç´¢â€åï¼Œè¿™é‡Œä¼šå‡ºç°è®°å½•ã€‚
+            </div>
+            <article v-for="record in retrievalRecords" v-else :key="record.id" class="record-row">
+              <div>
+                <strong>{{ record.type }}æ£€ç´¢</strong>
+                <span>{{ record.createdAt }}</span>
+              </div>
+              <p>{{ record.query }}</p>
+              <div class="record-stats">
+                <span>å‘½ä¸­ {{ record.matchedCount }}</span>
+                <span>Top {{ record.topFileName }}</span>
+                <span>score {{ record.topScore }}</span>
+                <span v-if="record.dimension">ç»´åº¦ {{ record.dimension }}</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <section class="panel page-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Chat History</p>
+              <h2>é—®ç­”å†å²</h2>
+            </div>
+            <div class="history-actions">
+              <button class="secondary-button" type="button" @click="loadChatHistory">åˆ·æ–°</button>
+              <button class="danger-button" type="button" :disabled="isClearingHistory" @click="clearChatHistory">
+                {{ isClearingHistory ? "æ¸…ç©ºä¸­" : "æ¸…ç©ºå†å²" }}
+              </button>
+            </div>
+          </div>
+          <div class="record-list">
+            <div v-if="historyError" class="document-error">{{ historyError }}</div>
+            <div v-if="isLoadingHistory" class="document-empty">æ­£åœ¨åŠ è½½é—®ç­”å†å²...</div>
+            <div v-else-if="!chatHistory.length" class="document-empty">æš‚æ— é—®ç­”å†å²ã€‚å®Œæˆä¸€æ¬¡å‘é€åï¼Œè¿™é‡Œä¼šè‡ªåŠ¨è®°å½•é—®é¢˜å’Œå›ç­”ã€‚</div>
+            <button
+              v-for="item in chatHistory"
+              v-else
+              :key="item.id"
+              class="history-row"
+              type="button"
+              @click="openChatHistory(item)"
+            >
+              <div>
+                <strong>{{ item.question }}</strong>
+                <span>{{ item.createdAtLabel }}</span>
+              </div>
+              <p>{{ item.answer }}</p>
+              <div class="record-stats">
+                <span>{{ item.model }}</span>
+                <span>{{ item.citationCount }} ä¸ªå¼•ç”¨</span>
+              </div>
+            </button>
+          </div>
+        </section>
+      </section>
+
+      <section v-else class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <div class="settings-grid">
+          <section class="panel settings-panel">
+            <p class="eyebrow">Backend</p>
+            <h2>åç«¯æœåŠ¡</h2>
+            <dl>
+              <dt>Base URL</dt>
+              <dd>{{ apiBaseUrl }}</dd>
+              <dt>çŠ¶æ€</dt>
+              <dd>{{ statusLabel }} Â· {{ backendMessage }}</dd>
+              <dt>æ ¸å¿ƒæ¥å£</dt>
+              <dd>/api/documentsã€/api/chatã€/api/retrieval/vector-debug</dd>
+            </dl>
+          </section>
+
+          <section class="panel settings-panel">
+            <p class="eyebrow">Model</p>
+            <h2>æ¨¡å‹æœåŠ¡</h2>
+            <dl>
+              <dt>LLM</dt>
+              <dd>{{ chatModel }}</dd>
+              <dt>Embedding</dt>
+              <dd>Python service Â· http://127.0.0.1:8001</dd>
+              <dt>å¯†é’¥ç®¡ç†</dt>
+              <dd>DEEPSEEK_API_KEY é€šè¿‡ç¯å¢ƒå˜é‡æ³¨å…¥</dd>
+            </dl>
+          </section>
+
+          <section class="panel settings-panel">
+            <p class="eyebrow">Database</p>
+            <h2>æ•°æ®åº“</h2>
+            <dl>
+              <dt>æœ¬åœ°å¼€å‘</dt>
+              <dd>H2 file database</dd>
+              <dt>é¢è¯•å±•ç¤º</dt>
+              <dd>MySQL profile Â· rag_knowledge</dd>
+              <dt>æ ¸å¿ƒè¡¨</dt>
+              <dd>documentsã€document_chunksã€chat_historyã€chat_history_citations</dd>
+            </dl>
+          </section>
+
+          <section class="panel settings-panel">
+            <p class="eyebrow">Deploy</p>
+            <h2>éƒ¨ç½²è¯´æ˜</h2>
+            <dl>
+              <dt>æ¼”ç¤ºæ–¹æ¡ˆ</dt>
+              <dd>Cloudflare Tunnel æš´éœ²æœ¬åœ°æœåŠ¡</dd>
+              <dt>ç”Ÿäº§æ–¹æ¡ˆ</dt>
+              <dd>Linux + Nginx + Spring Boot Jar + Python æœåŠ¡ + MySQL</dd>
+              <dt>Nginx èŒè´£</dt>
+              <dd>æ‰˜ç®¡å‰ç«¯ distï¼Œå¹¶åå‘ä»£ç† /api åˆ°åç«¯</dd>
+            </dl>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <div
+      v-if="selectedDocument"
+      class="document-dialog-backdrop"
+      role="presentation"
+      @click.self="closeDocumentDetails"
+    >
+      <section
+        class="document-dialog"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="`${selectedDocument.fileName} æ–‡æ¡£è¯¦æƒ…`"
+      >
+        <header class="document-dialog-header">
+          <div>
+            <p class="eyebrow">Chunk Details</p>
+            <h2>{{ selectedDocument.fileName }}</h2>
+            <span>
+              {{ selectedDocument.charCount }} å­—ç¬¦ Â· {{ selectedDocument.chunkCount }} chunks Â· {{ selectedDocument.updatedAt }}
+            </span>
+          </div>
+          <button type="button" aria-label="å…³é—­æ–‡æ¡£è¯¦æƒ…" @click="closeDocumentDetails">Ã—</button>
+        </header>
+
+        <div class="document-dialog-summary">
+          <span>åˆ‡åˆ†è§„åˆ™</span>
+          <strong>æ¯æ®µæœ€å¤š 500 å­—ç¬¦ï¼Œç›¸é‚»ç‰‡æ®µä¿ç•™ 80 å­—ç¬¦é‡å </strong>
+          <p>{{ selectedDocument.preview }}</p>
+        </div>
+
+        <div class="chunk-list">
+          <div v-if="isLoadingDocumentDetails" class="document-empty">æ­£åœ¨è¯»å–æ–‡æ¡£åˆ‡åˆ†ç»“æœ...</div>
+          <div v-else-if="documentDetailsError" class="document-error">{{ documentDetailsError }}</div>
+          <div v-else-if="!selectedDocumentChunks.length" class="document-empty">è¯¥æ–‡æ¡£æš‚æ— åˆ‡åˆ†ç»“æœã€‚</div>
+          <article v-for="chunk in selectedDocumentChunks" v-else :key="chunk.id" class="chunk-card">
+            <div class="chunk-card-header">
+              <strong>Chunk {{ chunk.index }}</strong>
+              <span>{{ chunk.charCount }} å­—ç¬¦ Â· ä½ç½® {{ chunk.startOffset }}-{{ chunk.endOffset }}</span>
+            </div>
+            <p>{{ chunk.content }}</p>
+          </article>
+        </div>
+      </section>
+    </div>
+  </div>
+</template>
