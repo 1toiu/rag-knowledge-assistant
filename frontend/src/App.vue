@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
-const apiBaseUrl = "http://127.0.0.1:8080";
+const apiBaseUrl = import.meta.env.DEV ? "" : "http://127.0.0.1:8080";
 
 const backendStatus = ref("checking");
 const backendMessage = ref("正在连接后端服务");
@@ -953,7 +953,7 @@ onBeforeUnmount(() => {
             <h2>后端服务</h2>
             <dl>
               <dt>Base URL</dt>
-              <dd>{{ apiBaseUrl }}</dd>
+              <dd>{{ apiBaseUrl || "Vite 代理 → http://127.0.0.1:8080" }}</dd>
               <dt>状态</dt>
               <dd>{{ statusLabel }} · {{ backendMessage }}</dd>
               <dt>核心接口</dt>
