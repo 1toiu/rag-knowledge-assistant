@@ -21,10 +21,11 @@ public class ChatHistoryStore {
         jdbcTemplate.update(
                 """
                         INSERT INTO chat_history (
-                            id, question, answer, model, citation_count, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?)
+                            id, user_id, question, answer, model, citation_count, created_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
                         """,
                 record.id(),
+                record.userId(),
                 record.question(),
                 record.answer(),
                 record.model(),
@@ -53,16 +54,18 @@ public class ChatHistoryStore {
         }
     }
 
-    public List<ChatHistoryRecord> findRecent(int limit) {
+    public List<ChatHistoryRecord> findRecentByUser(String userId, int limit) {
         return jdbcTemplate.query(
                 """
-                        SELECT id, question, answer, model, citation_count, created_at
+                        SELECT id, user_id, question, answer, model, citation_count, created_at
                         FROM chat_history
+                        WHERE user_id = ?
                         ORDER BY created_at DESC
                         LIMIT ?
                         """,
                 (rs, rowNum) -> new ChatHistoryRecord(
                         rs.getString("id"),
+                        rs.getString("user_id"),
                         rs.getString("question"),
                         rs.getString("answer"),
                         rs.getString("model"),
@@ -70,6 +73,7 @@ public class ChatHistoryStore {
                         rs.getTimestamp("created_at").toInstant(),
                         findCitationsByHistoryId(rs.getString("id"))
                 ),
+                userId,
                 Math.max(1, Math.min(limit, 50))
         );
     }
@@ -94,7 +98,7 @@ public class ChatHistoryStore {
         );
     }
 
-    public int deleteAll() {
-        return jdbcTemplate.update("DELETE FROM chat_history");
+    public int deleteByUser(String userId) {
+        return jdbcTemplate.update("DELETE FROM chat_history WHERE user_id = ?", userId);
     }
 }

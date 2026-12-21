@@ -2,6 +2,16 @@
 
 每次新增功能或修复问题时，在顶部按日期追加记录，写明用户能看到的变化、复现或演示步骤、验证结果和未验证项。涉及数据库变更时，补充升级与回退方法。每项独立改动使用一条中文 Git 提交说明。
 
+## 2026-12-21 实现用户登录注册、角色权限控制与问答历史隔离
+
+- **用户与认证**　新增 `POST /api/auth/register`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/password`。密码使用 `PBKDF2WithHmacSHA256` 加随机盐哈希存储，登录后签发 `HMAC-SHA256` 签名 Bearer Token。系统启动时自动幂等初始化 `ADMIN`（管理员）和 `USER`（普通用户）角色，以及默认演示账号 `admin / admin123`、`user / user123`（均可通过环境变量覆盖）。
+- **角色权限校验**　通过 Spring `HandlerInterceptor` 在后端拦截 `/api/**`（放行 `/api/health`、`/api/auth/login`、`/api/auth/register`）。未登录返回 `401`，普通用户访问管理员接口（文档上传、文档删除、用户管理 `/api/users/**`）返回 `403`。
+- **用户管理与历史隔离**　新增管理员接口 `GET /api/users`、`PUT /api/users/{userId}/role`、`PUT /api/users/{userId}/status`（禁止禁用自己或移除最后一名可用管理员）。为 `chat_history` 增加 `user_id` 外键列，问答历史查询与清空按当前登录用户隔离，互不影响。
+- **前端界面**　新增登录与注册页（含默认演示账号一键填入）、顶栏当前用户与角色徽章、管理员专属「用户管理」页面、普通用户文档只读提示，以及系统设置页内的「修改密码」表单和 11 张表说明。
+- **升级与回退**　`schema.sql` 通过 `ALTER TABLE chat_history ADD COLUMN IF NOT EXISTS user_id VARCHAR(64)` 兼容已有 H2 库，`AuthDataInitializer` 启动时也会检查补列，兼容旧表数据；回退时移除 `chat_history.user_id` 外键及列即可。
+- **验证结果**　新增 `AuthAndPermissionTest` 覆盖未登录拦截、注册登录改密、普通用户 403 拦截、管理员修改角色与禁用后旧 Token 立即失效、以及双用户问答历史隔离。后端执行 `mvn test`，21 项测试全部通过；前端执行 `npm run build` 构建通过。
+- **待验证项**　尚未在浏览器中手点登录/切换角色完整演示，也尚未连接本机 `MySQL81` 实库验证。
+
 ## 2026-12-21 数据库结构扩展至 11 张表
 
 - **改动内容**　对照开题报告，在 `backend/src/main/resources/schema.sql`（H2）和 `backend/src/main/resources/schema-mysql.sql`（MySQL 8.1）原有 4 张表基础上，新增 `users`、`roles`、`user_roles`、`categories`、`tags`、`knowledge_entries`、`knowledge_entry_tags` 共 7 张表及外键约束，合计 11 张表。
@@ -28,7 +38,7 @@
 
 - [ ] 跑通上述演示流程，分别记录模拟回答和真实模型的结果。
 - [ ] 验证 MySQL 建表、数据保存及重启后读取。保留 H2 用于自动测试。
-- [ ] 实现登录和用户管理，区分管理员与普通用户的操作范围，在后端执行权限校验。
+- [x] 实现登录和用户管理，区分管理员与普通用户的操作范围，在后端执行权限校验。
 - [ ] 支持知识条目的新增、查看、修改和删除，编辑后同步更新检索内容。
 - [ ] 管理分类和标签，支持按标题、分类、标签筛选条目。
 - [ ] 用 Vue 3 和 Element Plus 补齐门户、登录及管理页面，检查加载、空数据和异常提示。

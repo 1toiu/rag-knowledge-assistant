@@ -1,6 +1,9 @@
 package com.resume.rag.chat;
 
+import com.resume.rag.auth.AuthContext;
+import com.resume.rag.auth.AuthUser;
 import com.resume.rag.common.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,21 +28,28 @@ public class ChatController {
     }
 
     @PostMapping
-    public ApiResponse<ChatResponse> chat(@Valid @RequestBody ChatRequest request) {
-        return ApiResponse.ok(chatService.chat(request));
+    public ApiResponse<ChatResponse> chat(
+            @Valid @RequestBody ChatRequest request,
+            HttpServletRequest httpRequest
+    ) {
+        AuthUser currentUser = AuthContext.requireUser(httpRequest);
+        return ApiResponse.ok(chatService.chat(request, currentUser.id()));
     }
 
     @GetMapping("/history")
     public ApiResponse<List<ChatHistoryResponse>> history(
-            @RequestParam(defaultValue = "20") int limit
+            @RequestParam(defaultValue = "20") int limit,
+            HttpServletRequest httpRequest
     ) {
-        return ApiResponse.ok(chatHistoryStore.findRecent(limit).stream()
+        AuthUser currentUser = AuthContext.requireUser(httpRequest);
+        return ApiResponse.ok(chatHistoryStore.findRecentByUser(currentUser.id(), limit).stream()
                 .map(ChatHistoryResponse::from)
                 .toList());
     }
 
     @DeleteMapping("/history")
-    public ApiResponse<Integer> clearHistory() {
-        return ApiResponse.ok(chatHistoryStore.deleteAll());
+    public ApiResponse<Integer> clearHistory(HttpServletRequest httpRequest) {
+        AuthUser currentUser = AuthContext.requireUser(httpRequest);
+        return ApiResponse.ok(chatHistoryStore.deleteByUser(currentUser.id()));
     }
 }

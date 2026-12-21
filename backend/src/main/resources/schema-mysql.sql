@@ -24,33 +24,6 @@ CREATE TABLE IF NOT EXISTS document_chunks (
         ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS chat_history (
-    id VARCHAR(64) PRIMARY KEY,
-    question LONGTEXT NOT NULL,
-    answer LONGTEXT NOT NULL,
-    model VARCHAR(128) NOT NULL,
-    citation_count INT NOT NULL,
-    created_at TIMESTAMP(6) NOT NULL,
-    INDEX idx_chat_history_created_at (created_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE IF NOT EXISTS chat_history_citations (
-    history_id VARCHAR(64) NOT NULL,
-    citation_order INT NOT NULL,
-    document_id VARCHAR(64) NOT NULL,
-    chunk_id VARCHAR(64) NOT NULL,
-    file_name VARCHAR(512) NOT NULL,
-    chunk_index INT NOT NULL,
-    score INT NOT NULL,
-    preview TEXT NOT NULL,
-    PRIMARY KEY (history_id, citation_order),
-    INDEX idx_chat_history_citations_history_id (history_id),
-    CONSTRAINT fk_chat_history_citations_history
-        FOREIGN KEY (history_id)
-        REFERENCES chat_history(id)
-        ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE IF NOT EXISTS users (
     id VARCHAR(64) PRIMARY KEY,
     username VARCHAR(64) NOT NULL UNIQUE,
@@ -71,6 +44,39 @@ CREATE TABLE IF NOT EXISTS user_roles (
     PRIMARY KEY (user_id, role_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_history (
+    id VARCHAR(64) PRIMARY KEY,
+    user_id VARCHAR(64),
+    question LONGTEXT NOT NULL,
+    answer LONGTEXT NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    citation_count INT NOT NULL,
+    created_at TIMESTAMP(6) NOT NULL,
+    INDEX idx_chat_history_created_at (created_at),
+    INDEX idx_chat_history_user_created (user_id, created_at),
+    CONSTRAINT fk_chat_history_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS chat_history_citations (
+    history_id VARCHAR(64) NOT NULL,
+    citation_order INT NOT NULL,
+    document_id VARCHAR(64) NOT NULL,
+    chunk_id VARCHAR(64) NOT NULL,
+    file_name VARCHAR(512) NOT NULL,
+    chunk_index INT NOT NULL,
+    score INT NOT NULL,
+    preview TEXT NOT NULL,
+    PRIMARY KEY (history_id, citation_order),
+    INDEX idx_chat_history_citations_history_id (history_id),
+    CONSTRAINT fk_chat_history_citations_history
+        FOREIGN KEY (history_id)
+        REFERENCES chat_history(id)
+        ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS categories (

@@ -5,6 +5,7 @@ import java.util.List;
 
 public record ChatHistoryRecord(
         String id,
+        String userId,
         String question,
         String answer,
         String model,

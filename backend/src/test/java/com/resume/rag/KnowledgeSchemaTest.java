@@ -17,7 +17,7 @@ class KnowledgeSchemaTest {
     @Test
     void keepsKnowledgeWhenAuthorCategoryAndTagsAreRemoved() {
         db.update("INSERT INTO users(id,username,password_hash) VALUES ('u','demo','stub')");
-        db.update("INSERT INTO roles(id,code,name) VALUES ('r','USER','普通用户')");
+        db.update("INSERT INTO roles(id,code,name) VALUES ('r','TEST_ROLE','测试角色')");
         db.update("INSERT INTO user_roles(user_id,role_id) VALUES ('u','r')");
         db.update("INSERT INTO categories(id,name) VALUES ('c','课程')");
         db.update("INSERT INTO tags(id,name) VALUES ('t','考试')");

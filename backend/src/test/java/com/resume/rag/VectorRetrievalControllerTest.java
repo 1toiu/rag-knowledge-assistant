@@ -10,6 +10,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -34,6 +35,7 @@ class VectorRetrievalControllerTest {
 
     @Test
     void vectorDebugReturnsSimilarityMatches() throws Exception {
+        RequestPostProcessor adminAuth = TestAuthSupport.adminAuth(mockMvc);
         when(embeddingClient.embed(anyString()))
                 .thenReturn(new EmbeddingResponse(
                         10,
@@ -49,10 +51,11 @@ class VectorRetrievalControllerTest {
                 "RAG 使用 embedding 做相似度检索。".getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(adminAuth))
                 .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/retrieval/vector-debug")
+                        .with(TestAuthSupport.userAuth(mockMvc))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {

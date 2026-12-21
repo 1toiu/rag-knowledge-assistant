@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.nio.charset.StandardCharsets;
 
@@ -25,6 +26,7 @@ class RetrievalControllerTest {
 
     @Test
     void debugReturnsMatchedChunksWithoutCallingLlm() throws Exception {
+        RequestPostProcessor adminAuth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "retrieval-notes.md",
@@ -32,7 +34,7 @@ class RetrievalControllerTest {
                 "RAG 检索调试可以帮助判断是检索问题还是模型生成问题。".getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(adminAuth))
                 .andExpect(status().isOk());
 
         String body = """
@@ -43,6 +45,7 @@ class RetrievalControllerTest {
                 """;
 
         mockMvc.perform(post("/api/retrieval/debug")
+                        .with(TestAuthSupport.userAuth(mockMvc))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())

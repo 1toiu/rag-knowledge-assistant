@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.nio.charset.StandardCharsets;
 
@@ -26,6 +27,7 @@ class ChatControllerTest {
 
     @Test
     void chatReturnsMockAnswer() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         String body = """
                 {
                   "question": "RAG 项目的核心流程是什么？",
@@ -36,6 +38,7 @@ class ChatControllerTest {
                 """;
 
         mockMvc.perform(post("/api/chat")
+                        .with(auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
@@ -46,6 +49,7 @@ class ChatControllerTest {
 
     @Test
     void chatReturnsCitationWhenUploadedDocumentMatchesQuestion() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "rag-notes.md",
@@ -53,7 +57,7 @@ class ChatControllerTest {
                 "RAG 的核心流程包括文档解析、文本切分、检索召回和大模型生成回答。".getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk());
 
         String body = """
@@ -66,6 +70,7 @@ class ChatControllerTest {
                 """;
 
         mockMvc.perform(post("/api/chat")
+                        .with(auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk())
@@ -77,7 +82,8 @@ class ChatControllerTest {
 
     @Test
     void chatHistoryCanBeListedAndCleared() throws Exception {
-        mockMvc.perform(delete("/api/chat/history"))
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
+        mockMvc.perform(delete("/api/chat/history").with(auth))
                 .andExpect(status().isOk());
 
         MockMultipartFile file = new MockMultipartFile(
@@ -86,7 +92,7 @@ class ChatControllerTest {
                 "text/markdown",
                 "historysnapshotkeyword 用于验证问答历史能够恢复引用来源。".getBytes(StandardCharsets.UTF_8)
         );
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk());
 
         String body = """
@@ -99,11 +105,12 @@ class ChatControllerTest {
                 """;
 
         mockMvc.perform(post("/api/chat")
+                        .with(auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/chat/history"))
+        mockMvc.perform(get("/api/chat/history").with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].question").value("historysnapshotkeyword"))
                 .andExpect(jsonPath("$.data[0].answer").exists())
@@ -112,7 +119,7 @@ class ChatControllerTest {
                 .andExpect(jsonPath("$.data[0].citations[0].fileName").value("history-citation.md"))
                 .andExpect(jsonPath("$.data[0].citations[0].chunkIndex").value(0));
 
-        mockMvc.perform(delete("/api/chat/history"))
+        mockMvc.perform(delete("/api/chat/history").with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
     }

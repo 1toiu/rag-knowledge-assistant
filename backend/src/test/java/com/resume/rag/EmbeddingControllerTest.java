@@ -9,6 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.util.List;
 
@@ -30,6 +31,7 @@ class EmbeddingControllerTest {
 
     @Test
     void debugReturnsEmbedding() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.userAuth(mockMvc);
         when(embeddingClient.embed(eq("RAG 检索")))
                 .thenReturn(new EmbeddingResponse(
                         6,
@@ -39,6 +41,7 @@ class EmbeddingControllerTest {
                 ));
 
         mockMvc.perform(post("/api/embeddings/debug")
+                        .with(auth)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
