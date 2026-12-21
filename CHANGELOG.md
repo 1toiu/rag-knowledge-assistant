@@ -2,6 +2,14 @@
 
 每次新增功能或修复问题时，在顶部按日期追加记录，写明用户能看到的变化、复现或演示步骤、验证结果和未验证项。涉及数据库变更时，补充升级与回退方法。每项独立改动使用一条中文 Git 提交说明。
 
+## 2026-12-21 数据库结构扩展至 11 张表
+
+- **改动内容**　对照开题报告，在 `backend/src/main/resources/schema.sql`（H2）和 `backend/src/main/resources/schema-mysql.sql`（MySQL 8.1）原有 4 张表基础上，新增 `users`、`roles`、`user_roles`、`categories`、`tags`、`knowledge_entries`、`knowledge_entry_tags` 共 7 张表及外键约束，合计 11 张表。
+- **级联策略**　删除用户、分类或标签时，`user_roles` 与 `knowledge_entry_tags` 关联记录级联清理，`knowledge_entries` 通过 `ON DELETE SET NULL` 保留知识正文。
+- **升级与回退**　建表脚本均使用 `CREATE TABLE IF NOT EXISTS`，支持在现有数据库上重复执行；回退时按外键依赖逆序删除新增 7 张表即可，不影响原有 4 张表数据。
+- **验证结果**　新增 `KnowledgeSchemaTest` 验证外键约束与删除行为；H2 环境下执行 `mvn test`，全部 16 项自动化测试通过。此前已在独立 MySQL 8.1 实例验证 11 张表创建及重复执行无报错。
+- **待验证项**　尚未直接连接本机 `MySQL81` 中的 `rag_knowledge` 数据库并启动 `SPRING_PROFILES_ACTIVE=mysql` 完整读写验证。
+
 ## 2026-12-18 修复开发环境误报后端离线
 
 - Vite 开发服务器将同源 `/api/` 请求转发至本机 8080，解决 5173 端口直接访问后端被跨域策略拒绝的问题。生产构建仍沿用原接口地址。
