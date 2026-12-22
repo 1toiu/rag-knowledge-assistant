@@ -65,6 +65,33 @@ const isChangingPassword = ref(false);
 const passwordMessage = ref("");
 const passwordError = ref("");
 
+const categories = ref([]);
+const tags = ref([]);
+const isLoadingTaxonomy = ref(false);
+const taxonomyMessage = ref("");
+const taxonomyError = ref("");
+const newCategoryName = ref("");
+const newTagName = ref("");
+const isSubmittingTaxonomy = ref(false);
+
+const knowledgeEntries = ref([]);
+const isLoadingEntries = ref(false);
+const entriesMessage = ref("");
+const entriesError = ref("");
+const entryFilterKeyword = ref("");
+const entryFilterCategoryId = ref("");
+const entryFilterTagId = ref("");
+const selectedEntry = ref(null);
+const showEntryEditor = ref(false);
+const editingEntryId = ref("");
+const entryFormTitle = ref("");
+const entryFormContent = ref("");
+const entryFormCategoryId = ref("");
+const entryFormTagIds = ref([]);
+const entryFormError = ref("");
+const isSavingEntry = ref(false);
+const deletingEntryId = ref("");
+
 const isAdmin = computed(() => currentUser.value?.role === "ADMIN");
 
 const navItems = computed(() => {
@@ -72,10 +99,26 @@ const navItems = computed(() => {
     {
       key: "library",
       icon: "DB",
-      label: "知识库",
-      eyebrow: "Knowledge Base",
-      title: "知识库",
-      description: "管理文档、查看 chunk 规模，并核对数据库里的持久化结果。",
+      label: "文档管理",
+      eyebrow: "Documents",
+      title: "文档管理",
+      description: "上传与管理 TXT/Markdown 原始文档，查看 chunk 切分与持久化结果。",
+    },
+    {
+      key: "entries",
+      icon: "KB",
+      label: "知识条目",
+      eyebrow: "Knowledge Entries",
+      title: "知识条目",
+      description: "新增、编辑与筛选结构化知识条目，保存后自动同步更新可检索内容。",
+    },
+    {
+      key: "taxonomy",
+      icon: "TG",
+      label: "分类标签",
+      eyebrow: "Categories & Tags",
+      title: "分类与标签",
+      description: "管理知识分类和主题标签，支持按分类或标签快速定位知识条目。",
     },
     {
       key: "chat",
@@ -83,7 +126,7 @@ const navItems = computed(() => {
       label: "智能问答",
       eyebrow: "RAG Chat",
       title: "智能问答",
-      description: "围绕上传文档进行检索、问答和引用来源展示。",
+      description: "围绕上传文档与知识条目进行检索、问答和引用来源展示。",
     },
     {
       key: "logs",
@@ -161,6 +204,16 @@ const headerSearchActions = computed(() => {
     history,
   }));
 
+  const entryActions = knowledgeEntries.value.slice(0, 5).map((entry) => ({
+    id: `entry-${entry.id}`,
+    kind: "entry",
+    label: entry.title,
+    description: `${entry.categoryName || "未分类"} · ${entry.chunkCount} chunks`,
+    meta: "Entry",
+    pageKey: "entries",
+    entry,
+  }));
+
   const citationActions = chatCitations.value.slice(0, 3).map((citation, index) => ({
     id: `citation-${citation.chunkId ?? index}`,
     kind: "citation",
@@ -170,7 +223,7 @@ const headerSearchActions = computed(() => {
     pageKey: "chat",
   }));
 
-  return [...pageActions, ...documentActions, ...recordActions, ...historyActions, ...citationActions];
+  return [...pageActions, ...entryActions, ...documentActions, ...recordActions, ...historyActions, ...citationActions];
 });
 
 const filteredHeaderSearchActions = computed(() => {
@@ -239,9 +292,14 @@ function clearSession(notice = "") {
   documents.value = [];
   chatHistory.value = [];
   users.value = [];
+  categories.value = [];
+  tags.value = [];
+  knowledgeEntries.value = [];
   retrievalRecords.value = [];
   chatCitations.value = [];
   selectedDocument.value = null;
+  selectedEntry.value = null;
+  showEntryEditor.value = false;
   activePage.value = "chat";
   authNotice.value = notice;
   if (typeof window !== "undefined") {
@@ -379,7 +437,12 @@ async function initializeWorkspace() {
   uploadMessage.value = isAdmin.value
     ? "支持 TXT、MD、Markdown，单个文件不超过 5MB"
     : "当前为普通用户，可浏览知识库并提问；上传与删除文档需要管理员权限";
-  await Promise.all([loadDocuments(), loadChatHistory()]);
+  await Promise.all([
+    loadDocuments(),
+    loadChatHistory(),
+    loadTaxonomy(),
+    loadKnowledgeEntries(),
+  ]);
   if (isAdmin.value) {
     await loadUsers();
   }
@@ -415,6 +478,13 @@ function setActivePage(pageKey) {
   if (pageKey === "users" && isAdmin.value) {
     loadUsers();
   }
+  if (pageKey === "entries") {
+    loadTaxonomy();
+    loadKnowledgeEntries();
+  }
+  if (pageKey === "taxonomy") {
+    loadTaxonomy();
+  }
   if (isMobile.value) {
     sidebarMobileOpen.value = false;
   }
@@ -449,6 +519,10 @@ function applyHeaderSearchAction(action) {
 
   if (action.kind === "document" && action.document) {
     openDocumentDetails(action.document);
+  }
+
+  if (action.kind === "entry" && action.entry) {
+    openEntryDetail(action.entry);
   }
 
   headerSearchQuery.value = action.label;
@@ -661,8 +735,13 @@ function closeDocumentDetails() {
 }
 
 function handleEscape(event) {
-  if (event.key === "Escape" && selectedDocument.value) {
+  if (event.key !== "Escape") return;
+  if (selectedDocument.value) {
     closeDocumentDetails();
+  } else if (showEntryEditor.value) {
+    closeEntryEditor();
+  } else if (selectedEntry.value) {
+    selectedEntry.value = null;
   }
 }
 
@@ -855,6 +934,293 @@ async function submitChangePassword() {
     passwordError.value = error instanceof Error ? error.message : "修改密码失败";
   } finally {
     isChangingPassword.value = false;
+  }
+}
+
+const totalEntryChunks = computed(() =>
+  knowledgeEntries.value.reduce((sum, entry) => sum + (entry.chunkCount || 0), 0),
+);
+
+function normalizeEntry(entry) {
+  return {
+    ...entry,
+    createdAtLabel: formatTime(entry.createdAt),
+    updatedAtLabel: formatTime(entry.updatedAt),
+  };
+}
+
+async function loadTaxonomy() {
+  if (!authToken.value) return;
+  isLoadingTaxonomy.value = true;
+  taxonomyError.value = "";
+  try {
+    const [catRes, tagRes] = await Promise.all([
+      apiFetch("/api/categories"),
+      apiFetch("/api/tags"),
+    ]);
+    categories.value = catRes.data || [];
+    tags.value = tagRes.data || [];
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? `加载分类和标签失败：${error.message}` : "加载分类和标签失败";
+  } finally {
+    isLoadingTaxonomy.value = false;
+  }
+}
+
+async function createCategory() {
+  const name = newCategoryName.value.trim();
+  if (!name || isSubmittingTaxonomy.value) return;
+  isSubmittingTaxonomy.value = true;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    const result = await apiFetch("/api/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    newCategoryName.value = "";
+    taxonomyMessage.value = `已新增分类「${result.data.name}」`;
+    await loadTaxonomy();
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "新增分类失败";
+  } finally {
+    isSubmittingTaxonomy.value = false;
+  }
+}
+
+async function renameCategory(category) {
+  const nextName = window.prompt("请输入新的分类名称：", category.name);
+  if (nextName === null || !nextName.trim() || nextName.trim() === category.name) return;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    const result = await apiFetch(`/api/categories/${category.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: nextName.trim() }),
+    });
+    taxonomyMessage.value = `分类已重命名为「${result.data.name}」`;
+    await Promise.all([loadTaxonomy(), loadKnowledgeEntries()]);
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "修改分类失败";
+  }
+}
+
+async function deleteCategory(category) {
+  if (!window.confirm(`确定删除分类「${category.name}」吗？关联的知识条目正文会被保留，分类将变为未分类。`)) return;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    await apiFetch(`/api/categories/${category.id}`, { method: "DELETE" });
+    if (entryFilterCategoryId.value === category.id) {
+      entryFilterCategoryId.value = "";
+    }
+    taxonomyMessage.value = `已删除分类「${category.name}」`;
+    await Promise.all([loadTaxonomy(), loadKnowledgeEntries()]);
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "删除分类失败";
+  }
+}
+
+async function createTag() {
+  const name = newTagName.value.trim();
+  if (!name || isSubmittingTaxonomy.value) return;
+  isSubmittingTaxonomy.value = true;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    const result = await apiFetch("/api/tags", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+    newTagName.value = "";
+    taxonomyMessage.value = `已新增标签「${result.data.name}」`;
+    await loadTaxonomy();
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "新增标签失败";
+  } finally {
+    isSubmittingTaxonomy.value = false;
+  }
+}
+
+async function renameTag(tag) {
+  const nextName = window.prompt("请输入新的标签名称：", tag.name);
+  if (nextName === null || !nextName.trim() || nextName.trim() === tag.name) return;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    const result = await apiFetch(`/api/tags/${tag.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: nextName.trim() }),
+    });
+    taxonomyMessage.value = `标签已重命名为「${result.data.name}」`;
+    await Promise.all([loadTaxonomy(), loadKnowledgeEntries()]);
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "修改标签失败";
+  }
+}
+
+async function deleteTag(tag) {
+  if (!window.confirm(`确定删除标签「${tag.name}」吗？关联的知识条目正文会被保留。`)) return;
+  taxonomyError.value = "";
+  taxonomyMessage.value = "";
+  try {
+    await apiFetch(`/api/tags/${tag.id}`, { method: "DELETE" });
+    if (entryFilterTagId.value === tag.id) {
+      entryFilterTagId.value = "";
+    }
+    taxonomyMessage.value = `已删除标签「${tag.name}」`;
+    await Promise.all([loadTaxonomy(), loadKnowledgeEntries()]);
+  } catch (error) {
+    taxonomyError.value = error instanceof Error ? error.message : "删除标签失败";
+  }
+}
+
+function jumpToEntriesWithFilter({ categoryId = "", tagId = "" }) {
+  entryFilterKeyword.value = "";
+  entryFilterCategoryId.value = categoryId;
+  entryFilterTagId.value = tagId;
+  activePage.value = "entries";
+  loadKnowledgeEntries();
+}
+
+async function loadKnowledgeEntries() {
+  if (!authToken.value) return;
+  isLoadingEntries.value = true;
+  entriesError.value = "";
+  try {
+    const params = new URLSearchParams();
+    if (entryFilterKeyword.value.trim()) params.set("keyword", entryFilterKeyword.value.trim());
+    if (entryFilterCategoryId.value) params.set("categoryId", entryFilterCategoryId.value);
+    if (entryFilterTagId.value) params.set("tagId", entryFilterTagId.value);
+    const query = params.toString();
+    const result = await apiFetch(`/api/knowledge-entries${query ? `?${query}` : ""}`);
+    knowledgeEntries.value = (result.data || []).map(normalizeEntry);
+  } catch (error) {
+    entriesError.value = error instanceof Error ? `加载知识条目失败：${error.message}` : "加载知识条目失败";
+  } finally {
+    isLoadingEntries.value = false;
+  }
+}
+
+function resetEntryFilters() {
+  entryFilterKeyword.value = "";
+  entryFilterCategoryId.value = "";
+  entryFilterTagId.value = "";
+  loadKnowledgeEntries();
+}
+
+function openEntryDetail(entry) {
+  selectedEntry.value = entry;
+}
+
+function openEntryChunks(entry) {
+  if (!entry?.documentId) return;
+  openDocumentDetails({
+    documentId: entry.documentId,
+    fileName: `[知识条目] ${entry.title}`,
+    charCount: (entry.title?.length || 0) + (entry.content?.length || 0),
+    chunkCount: entry.chunkCount,
+    updatedAt: entry.updatedAtLabel || formatTime(entry.updatedAt),
+    preview: entry.preview,
+  });
+}
+
+function openCreateEntryModal() {
+  if (!isAdmin.value) return;
+  editingEntryId.value = "";
+  entryFormTitle.value = "";
+  entryFormContent.value = "";
+  entryFormCategoryId.value = "";
+  entryFormTagIds.value = [];
+  entryFormError.value = "";
+  showEntryEditor.value = true;
+}
+
+function openEditEntryModal(entry) {
+  if (!isAdmin.value) return;
+  editingEntryId.value = entry.id;
+  entryFormTitle.value = entry.title;
+  entryFormContent.value = entry.content;
+  entryFormCategoryId.value = entry.categoryId || "";
+  entryFormTagIds.value = (entry.tags || []).map((t) => t.id);
+  entryFormError.value = "";
+  selectedEntry.value = null;
+  showEntryEditor.value = true;
+}
+
+function closeEntryEditor() {
+  showEntryEditor.value = false;
+  editingEntryId.value = "";
+  entryFormError.value = "";
+}
+
+function toggleEntryFormTag(tagId) {
+  if (entryFormTagIds.value.includes(tagId)) {
+    entryFormTagIds.value = entryFormTagIds.value.filter((id) => id !== tagId);
+  } else {
+    entryFormTagIds.value = [...entryFormTagIds.value, tagId];
+  }
+}
+
+async function saveKnowledgeEntry() {
+  entryFormError.value = "";
+  const title = entryFormTitle.value.trim();
+  const content = entryFormContent.value.trim();
+  if (!title || !content) {
+    entryFormError.value = "请填写知识标题和正文内容。";
+    return;
+  }
+
+  isSavingEntry.value = true;
+  try {
+    const payload = {
+      title,
+      content,
+      categoryId: entryFormCategoryId.value || null,
+      tagIds: entryFormTagIds.value,
+    };
+    const isEdit = Boolean(editingEntryId.value);
+    const path = isEdit ? `/api/knowledge-entries/${editingEntryId.value}` : "/api/knowledge-entries";
+    const result = await apiFetch(path, {
+      method: isEdit ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const saved = result.data;
+    entriesMessage.value = isEdit
+      ? `已更新知识条目《${saved.title}》，并同步刷新可检索内容（${saved.chunkCount} 个 chunk）`
+      : `已创建知识条目《${saved.title}》，已同步生成 ${saved.chunkCount} 个可检索 chunk`;
+    closeEntryEditor();
+    await Promise.all([loadKnowledgeEntries(), loadTaxonomy()]);
+  } catch (error) {
+    entryFormError.value = error instanceof Error ? error.message : "保存知识条目失败";
+  } finally {
+    isSavingEntry.value = false;
+  }
+}
+
+async function deleteKnowledgeEntry(entry) {
+  if (!isAdmin.value || deletingEntryId.value) return;
+  if (!window.confirm(`确定删除知识条目《${entry.title}》吗？其同步生成的检索片段也会一并移除。`)) return;
+
+  deletingEntryId.value = entry.id;
+  entriesError.value = "";
+  entriesMessage.value = "";
+  try {
+    await apiFetch(`/api/knowledge-entries/${entry.id}`, { method: "DELETE" });
+    if (selectedEntry.value?.id === entry.id) {
+      selectedEntry.value = null;
+    }
+    entriesMessage.value = `已删除知识条目《${entry.title}》`;
+    await Promise.all([loadKnowledgeEntries(), loadTaxonomy()]);
+  } catch (error) {
+    entriesError.value = error instanceof Error ? error.message : "删除知识条目失败";
+  } finally {
+    deletingEntryId.value = "";
   }
 }
 
@@ -1265,6 +1631,218 @@ onBeforeUnmount(() => {
         </section>
       </section>
 
+      <section v-else-if="activePage === 'entries'" class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <div class="summary-grid">
+          <div>
+            <span>知识条目数</span>
+            <strong>{{ knowledgeEntries.length }}</strong>
+          </div>
+          <div>
+            <span>同步检索 chunks</span>
+            <strong>{{ totalEntryChunks }}</strong>
+          </div>
+          <div>
+            <span>分类数量</span>
+            <strong>{{ categories.length }}</strong>
+          </div>
+          <div>
+            <span>标签数量</span>
+            <strong>{{ tags.length }}</strong>
+          </div>
+        </div>
+
+        <section class="panel page-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Entries</p>
+              <h2>知识条目列表</h2>
+            </div>
+            <button
+              v-if="isAdmin"
+              class="primary-button"
+              type="button"
+              @click="openCreateEntryModal"
+            >
+              新建知识条目
+            </button>
+            <span v-else class="role-hint">普通用户支持浏览与筛选，编辑需管理员权限</span>
+          </div>
+
+          <form class="entry-filter-bar" @submit.prevent="loadKnowledgeEntries">
+            <input
+              v-model="entryFilterKeyword"
+              type="text"
+              placeholder="按标题或正文关键词查询"
+              aria-label="按标题或正文筛选"
+            />
+            <select v-model="entryFilterCategoryId" aria-label="按分类筛选" @change="loadKnowledgeEntries">
+              <option value="">全部分类</option>
+              <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+            </select>
+            <select v-model="entryFilterTagId" aria-label="按标签筛选" @change="loadKnowledgeEntries">
+              <option value="">全部标签</option>
+              <option v-for="tag in tags" :key="tag.id" :value="tag.id">#{{ tag.name }}</option>
+            </select>
+            <button type="submit" class="primary-button compact-button">查询</button>
+            <button type="button" class="secondary-button compact-button" @click="resetEntryFilters">重置</button>
+          </form>
+
+          <div v-if="entriesMessage" class="auth-notice">{{ entriesMessage }}</div>
+          <div v-if="entriesError" class="document-error">{{ entriesError }}</div>
+
+          <div class="entry-list">
+            <div v-if="isLoadingEntries" class="document-empty">正在加载知识条目...</div>
+            <div v-else-if="!knowledgeEntries.length" class="document-empty">
+              {{ isAdmin ? "暂无匹配的知识条目，可点击右上角「新建知识条目」录入内容。" : "暂无匹配的知识条目。" }}
+            </div>
+            <article v-for="entry in knowledgeEntries" v-else :key="entry.id" class="entry-card">
+              <div class="entry-card-main">
+                <div class="entry-card-title">
+                  <strong>{{ entry.title }}</strong>
+                  <span class="category-pill">{{ entry.categoryName || "未分类" }}</span>
+                  <span v-for="tag in entry.tags" :key="tag.id" class="tag-pill">#{{ tag.name }}</span>
+                </div>
+                <p class="entry-card-preview">{{ entry.preview }}</p>
+                <small class="entry-card-meta">
+                  作者 {{ entry.authorName || "系统" }} · 更新于 {{ entry.updatedAtLabel }} · 已同步 {{ entry.chunkCount }} 个可检索 chunk
+                </small>
+              </div>
+              <div class="entry-card-actions">
+                <button type="button" class="secondary-button compact-button" @click="openEntryDetail(entry)">
+                  查看详情
+                </button>
+                <button
+                  v-if="entry.documentId"
+                  type="button"
+                  class="secondary-button compact-button"
+                  @click="openEntryChunks(entry)"
+                >
+                  查看 chunks
+                </button>
+                <button
+                  v-if="isAdmin"
+                  type="button"
+                  class="secondary-button compact-button"
+                  @click="openEditEntryModal(entry)"
+                >
+                  编辑
+                </button>
+                <button
+                  v-if="isAdmin"
+                  type="button"
+                  class="danger-button"
+                  :disabled="deletingEntryId === entry.id"
+                  @click="deleteKnowledgeEntry(entry)"
+                >
+                  {{ deletingEntryId === entry.id ? "删除中" : "删除" }}
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
+      <section v-else-if="activePage === 'taxonomy'" class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <div v-if="taxonomyMessage" class="auth-notice">{{ taxonomyMessage }}</div>
+        <div v-if="taxonomyError" class="document-error">{{ taxonomyError }}</div>
+
+        <div class="taxonomy-grid">
+          <section class="panel page-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Categories</p>
+                <h2>知识分类（{{ categories.length }}）</h2>
+              </div>
+              <span v-if="!isAdmin" class="role-hint">只读浏览</span>
+            </div>
+
+            <form v-if="isAdmin" class="taxonomy-add-form" @submit.prevent="createCategory">
+              <input v-model="newCategoryName" type="text" placeholder="输入新分类名称（如：系统架构、课程笔记）" />
+              <button type="submit" class="primary-button compact-button" :disabled="isSubmittingTaxonomy">新增分类</button>
+            </form>
+
+            <div class="taxonomy-list">
+              <div v-if="isLoadingTaxonomy" class="document-empty">正在加载分类...</div>
+              <div v-else-if="!categories.length" class="document-empty">暂无分类。</div>
+              <article v-for="cat in categories" v-else :key="cat.id" class="taxonomy-row">
+                <div>
+                  <strong>{{ cat.name }}</strong>
+                  <small>{{ cat.entryCount }} 条知识</small>
+                </div>
+                <div class="user-row-actions">
+                  <button
+                    type="button"
+                    class="secondary-button compact-button"
+                    @click="jumpToEntriesWithFilter({ categoryId: cat.id })"
+                  >
+                    筛选条目
+                  </button>
+                  <button v-if="isAdmin" type="button" class="secondary-button compact-button" @click="renameCategory(cat)">
+                    重命名
+                  </button>
+                  <button v-if="isAdmin" type="button" class="danger-button" @click="deleteCategory(cat)">
+                    删除
+                  </button>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <section class="panel page-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Tags</p>
+                <h2>知识标签（{{ tags.length }}）</h2>
+              </div>
+              <span v-if="!isAdmin" class="role-hint">只读浏览</span>
+            </div>
+
+            <form v-if="isAdmin" class="taxonomy-add-form" @submit.prevent="createTag">
+              <input v-model="newTagName" type="text" placeholder="输入新标签名称（如：RAG、MySQL、答辩）" />
+              <button type="submit" class="primary-button compact-button" :disabled="isSubmittingTaxonomy">新增标签</button>
+            </form>
+
+            <div class="taxonomy-list">
+              <div v-if="isLoadingTaxonomy" class="document-empty">正在加载标签...</div>
+              <div v-else-if="!tags.length" class="document-empty">暂无标签。</div>
+              <article v-for="tag in tags" v-else :key="tag.id" class="taxonomy-row">
+                <div>
+                  <strong>#{{ tag.name }}</strong>
+                  <small>{{ tag.entryCount }} 条知识</small>
+                </div>
+                <div class="user-row-actions">
+                  <button
+                    type="button"
+                    class="secondary-button compact-button"
+                    @click="jumpToEntriesWithFilter({ tagId: tag.id })"
+                  >
+                    筛选条目
+                  </button>
+                  <button v-if="isAdmin" type="button" class="secondary-button compact-button" @click="renameTag(tag)">
+                    重命名
+                  </button>
+                  <button v-if="isAdmin" type="button" class="danger-button" @click="deleteTag(tag)">
+                    删除
+                  </button>
+                </div>
+              </article>
+            </div>
+          </section>
+        </div>
+      </section>
+
       <section v-else-if="activePage === 'logs'" class="page-content">
         <div class="page-hero">
           <p class="eyebrow">{{ activeNav.eyebrow }}</p>
@@ -1468,6 +2046,127 @@ onBeforeUnmount(() => {
         </div>
       </section>
     </main>
+
+    <div
+      v-if="selectedEntry"
+      class="document-dialog-backdrop"
+      role="presentation"
+      @click.self="selectedEntry = null"
+    >
+      <section class="document-dialog" role="dialog" aria-modal="true" :aria-label="`${selectedEntry.title} 详情`">
+        <header class="document-dialog-header">
+          <div>
+            <p class="eyebrow">Knowledge Entry Detail</p>
+            <h2>{{ selectedEntry.title }}</h2>
+            <span>
+              分类：{{ selectedEntry.categoryName || "未分类" }} · 作者：{{ selectedEntry.authorName || "系统" }} · 更新于 {{ selectedEntry.updatedAtLabel }}
+            </span>
+          </div>
+          <button type="button" aria-label="关闭知识条目详情" @click="selectedEntry = null">×</button>
+        </header>
+
+        <div class="document-dialog-summary">
+          <div class="entry-detail-tags">
+            <span class="category-pill">{{ selectedEntry.categoryName || "未分类" }}</span>
+            <span v-for="tag in selectedEntry.tags" :key="tag.id" class="tag-pill">#{{ tag.name }}</span>
+            <span class="role-hint">已同步 {{ selectedEntry.chunkCount }} 个可检索 chunk</span>
+          </div>
+        </div>
+
+        <div class="chunk-list">
+          <article class="chunk-card">
+            <p>{{ selectedEntry.content }}</p>
+          </article>
+        </div>
+
+        <footer class="entry-dialog-footer">
+          <button
+            v-if="selectedEntry.documentId"
+            type="button"
+            class="secondary-button"
+            @click="openEntryChunks(selectedEntry)"
+          >
+            查看切分 chunks
+          </button>
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="primary-button"
+            @click="openEditEntryModal(selectedEntry)"
+          >
+            编辑条目
+          </button>
+        </footer>
+      </section>
+    </div>
+
+    <div
+      v-if="showEntryEditor"
+      class="document-dialog-backdrop"
+      role="presentation"
+      @click.self="closeEntryEditor"
+    >
+      <section class="document-dialog" role="dialog" aria-modal="true" aria-label="编辑知识条目">
+        <header class="document-dialog-header">
+          <div>
+            <p class="eyebrow">{{ editingEntryId ? "Edit Entry" : "New Entry" }}</p>
+            <h2>{{ editingEntryId ? "编辑知识条目" : "新建知识条目" }}</h2>
+            <span>保存后会自动切分为 chunks，立即参与关键词检索、向量检索与智能问答。</span>
+          </div>
+          <button type="button" aria-label="关闭编辑器" @click="closeEntryEditor">×</button>
+        </header>
+
+        <form class="entry-editor-form" @submit.prevent="saveKnowledgeEntry">
+          <label class="auth-field">
+            <span>知识标题</span>
+            <input v-model="entryFormTitle" type="text" maxlength="255" placeholder="请输入简洁清晰的知识标题" />
+          </label>
+
+          <label class="auth-field">
+            <span>所属分类（可选）</span>
+            <select v-model="entryFormCategoryId">
+              <option value="">暂不分类</option>
+              <option v-for="cat in categories" :key="cat.id" :value="cat.id">{{ cat.name }}</option>
+            </select>
+          </label>
+
+          <div class="auth-field">
+            <span>关联标签（可多选）</span>
+            <div v-if="!tags.length" class="role-hint">暂无标签，可先在「分类标签」页新增标签。</div>
+            <div v-else class="tag-selector">
+              <button
+                v-for="tag in tags"
+                :key="tag.id"
+                type="button"
+                class="tag-option"
+                :class="{ selected: entryFormTagIds.includes(tag.id) }"
+                @click="toggleEntryFormTag(tag.id)"
+              >
+                #{{ tag.name }}
+              </button>
+            </div>
+          </div>
+
+          <label class="auth-field">
+            <span>知识正文</span>
+            <textarea
+              v-model="entryFormContent"
+              rows="8"
+              placeholder="输入知识正文内容，保存后会自动按 500 字符 / 80 字符重叠切分并加入检索库..."
+            ></textarea>
+          </label>
+
+          <div v-if="entryFormError" class="document-error">{{ entryFormError }}</div>
+
+          <div class="entry-dialog-footer">
+            <button type="button" class="secondary-button" @click="closeEntryEditor">取消</button>
+            <button type="submit" class="primary-button" :disabled="isSavingEntry">
+              {{ isSavingEntry ? "保存中..." : "保存并同步检索" }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
 
     <div
       v-if="selectedDocument"

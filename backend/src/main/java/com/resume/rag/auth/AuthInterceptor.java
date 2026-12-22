@@ -43,6 +43,9 @@ public class AuthInterceptor implements HandlerInterceptor {
     private static boolean requiresAdmin(HttpServletRequest request) {
         String uri = request.getRequestURI();
         String method = request.getMethod();
+        boolean isWriteMethod = "POST".equalsIgnoreCase(method)
+                || "PUT".equalsIgnoreCase(method)
+                || "DELETE".equalsIgnoreCase(method);
 
         if (uri.equals("/api/users") || uri.startsWith("/api/users/")) {
             return true;
@@ -50,6 +53,15 @@ public class AuthInterceptor implements HandlerInterceptor {
         if ("POST".equalsIgnoreCase(method) && uri.equals("/api/documents/upload")) {
             return true;
         }
-        return "DELETE".equalsIgnoreCase(method) && uri.startsWith("/api/documents/");
+        if ("DELETE".equalsIgnoreCase(method) && uri.startsWith("/api/documents/")) {
+            return true;
+        }
+        if (isWriteMethod && (uri.equals("/api/categories") || uri.startsWith("/api/categories/"))) {
+            return true;
+        }
+        if (isWriteMethod && (uri.equals("/api/tags") || uri.startsWith("/api/tags/"))) {
+            return true;
+        }
+        return isWriteMethod && (uri.equals("/api/knowledge-entries") || uri.startsWith("/api/knowledge-entries/"));
     }
 }

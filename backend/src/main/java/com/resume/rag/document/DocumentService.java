@@ -98,7 +98,7 @@ public class DocumentService {
     }
 
     public List<DocumentSummaryResponse> list() {
-        return documentStore.findAll().stream()
+        return documentStore.findUploadedDocuments().stream()
                 .map(document -> new DocumentSummaryResponse(
                         document.id(),
                         document.fileName(),
