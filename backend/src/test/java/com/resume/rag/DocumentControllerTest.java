@@ -8,6 +8,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.nio.charset.StandardCharsets;
 
@@ -31,6 +32,7 @@ class DocumentControllerTest {
 
     @Test
     void uploadAcceptsMarkdownFile() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "notes.md",
@@ -38,7 +40,7 @@ class DocumentControllerTest {
                 "# RAG notes".getBytes()
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data.documentId").exists())
@@ -52,6 +54,7 @@ class DocumentControllerTest {
 
     @Test
     void uploadRejectsUnsupportedFile() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "image.png",
@@ -59,13 +62,14 @@ class DocumentControllerTest {
                 new byte[]{1, 2, 3}
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test
     void uploadRejectsDuplicateFileName() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile firstFile = new MockMultipartFile(
                 "file",
                 "duplicate-notes.md",
@@ -79,10 +83,10 @@ class DocumentControllerTest {
                 "# Second version".getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(firstFile))
+        mockMvc.perform(multipart("/api/documents/upload").file(firstFile).with(auth))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(multipart("/api/documents/upload").file(duplicateFile))
+        mockMvc.perform(multipart("/api/documents/upload").file(duplicateFile).with(auth))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("已存在同名文档，请先删除旧文档或修改文件名后再上传。"));
@@ -90,6 +94,7 @@ class DocumentControllerTest {
 
     @Test
     void uploadSplitsLongTextIntoChunks() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         String text = "RAG ".repeat(260);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -98,13 +103,14 @@ class DocumentControllerTest {
                 text.getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.chunkCount").value(greaterThan(1)));
     }
 
     @Test
     void listReturnsUploadedDocuments() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         String fileName = "list-notes.md";
         MockMultipartFile file = new MockMultipartFile(
                 "file",
@@ -113,10 +119,10 @@ class DocumentControllerTest {
                 "# List notes".getBytes(StandardCharsets.UTF_8)
         );
 
-        mockMvc.perform(multipart("/api/documents/upload").file(file))
+        mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/documents"))
+        mockMvc.perform(get("/api/documents").with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.data[*].fileName").value(hasItem(fileName)));
@@ -124,6 +130,7 @@ class DocumentControllerTest {
 
     @Test
     void deleteRemovesDocumentAndChunks() throws Exception {
+        RequestPostProcessor auth = TestAuthSupport.adminAuth(mockMvc);
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "delete-notes.md",
@@ -131,7 +138,7 @@ class DocumentControllerTest {
                 "# Delete notes".getBytes(StandardCharsets.UTF_8)
         );
 
-        String uploadJson = mockMvc.perform(multipart("/api/documents/upload").file(file))
+        String uploadJson = mockMvc.perform(multipart("/api/documents/upload").file(file).with(auth))
                 .andExpect(status().isOk())
                 .andReturn()
                 .getResponse()
@@ -139,11 +146,11 @@ class DocumentControllerTest {
         JsonNode uploadResult = objectMapper.readTree(uploadJson);
         String documentId = uploadResult.path("data").path("documentId").asText();
 
-        mockMvc.perform(delete("/api/documents/{documentId}", documentId))
+        mockMvc.perform(delete("/api/documents/{documentId}", documentId).with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true));
 
-        mockMvc.perform(get("/api/documents/{documentId}/chunks", documentId))
+        mockMvc.perform(get("/api/documents/{documentId}/chunks", documentId).with(auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(0));
     }

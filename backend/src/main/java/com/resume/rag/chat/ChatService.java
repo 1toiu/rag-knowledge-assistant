@@ -30,7 +30,7 @@ public class ChatService {
         this.chatHistoryStore = chatHistoryStore;
     }
 
-    public ChatResponse chat(ChatRequest request) {
+    public ChatResponse chat(ChatRequest request, String userId) {
         List<RetrievedChunk> contexts = retrievalService.retrieve(request.question());
         List<CitationResponse> citations = citationResponses(contexts);
         String model = llmProperties.effectiveModel(request.model());
@@ -49,6 +49,7 @@ public class ChatService {
         ChatResponse response = new ChatResponse(answer, model, citations);
         chatHistoryStore.save(new ChatHistoryRecord(
                 UUID.randomUUID().toString(),
+                userId,
                 request.question().trim(),
                 answer,
                 model,

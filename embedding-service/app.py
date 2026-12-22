@@ -46,20 +46,39 @@ class EmbeddingHandler(BaseHTTPRequestHandler):
             return
         self.write_json({"success": False, "message": "not found"}, status=404)
 
+    def read_request_body(self) -> bytes:
+        transfer_encoding = self.headers.get("Transfer-Encoding", "").lower()
+        if "chunked" in transfer_encoding:
+            chunks: list[bytes] = []
+            while True:
+                size_line = self.rfile.readline().strip()
+                if not size_line:
+                    break
+                chunk_size = int(size_line.split(b";", 1)[0], 16)
+                if chunk_size == 0:
+                    self.rfile.readline()
+                    break
+                chunks.append(self.rfile.read(chunk_size))
+                self.rfile.readline()
+            return b"".join(chunks)
+
+        content_length = int(self.headers.get("Content-Length", "0") or "0")
+        return self.rfile.read(content_length) if content_length > 0 else b""
+
     def do_POST(self) -> None:
         if self.path != "/embed":
             self.write_json({"success": False, "message": "not found"}, status=404)
             return
 
         try:
-            body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            body = self.read_request_body()
             payload = json.loads(body.decode("utf-8")) if body else {}
             text = str(payload.get("text", "")).strip()
             if not text:
                 self.write_json({"success": False, "message": "text is required"}, status=400)
                 return
             self.write_json(embedding_response(text))
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, ValueError):
             self.write_json({"success": False, "message": "invalid json"}, status=400)
 
     def log_message(self, format: str, *args: Any) -> None:

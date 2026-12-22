@@ -2,9 +2,23 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 const apiBaseUrl = import.meta.env.DEV ? "" : "http://127.0.0.1:8080";
+const TOKEN_STORAGE_KEY = "rag_auth_token";
+const USER_STORAGE_KEY = "rag_auth_user";
 
 const backendStatus = ref("checking");
 const backendMessage = ref("正在连接后端服务");
+
+const authToken = ref("");
+const currentUser = ref(null);
+const isCheckingAuth = ref(true);
+const authMode = ref("login");
+const authUsername = ref("");
+const authPassword = ref("");
+const authConfirmPassword = ref("");
+const authError = ref("");
+const authNotice = ref("");
+const isSubmittingAuth = ref(false);
+
 const chatModel = ref("deepseek-v4-flash");
 const question = ref("");
 const lastQuestion = ref("总结一下知识库里的主要内容。");
@@ -26,6 +40,7 @@ const retrievalRecords = ref([]);
 const chatHistory = ref([]);
 const isLoadingHistory = ref(false);
 const isClearingHistory = ref(false);
+const historyError = ref("");
 const selectedDocument = ref(null);
 const selectedDocumentChunks = ref([]);
 const isLoadingDocumentDetails = ref(false);
@@ -37,47 +52,78 @@ const topK = ref(5);
 const headerSearchQuery = ref("");
 const headerSearchFocused = ref(false);
 
-const navItems = [
-  {
-    key: "library",
-    icon: "DB",
-    label: "知识库",
-    eyebrow: "Knowledge Base",
-    title: "知识库",
-    description: "管理文档、查看 chunk 规模，并核对数据库里的持久化结果。",
-  },
-  {
-    key: "chat",
-    icon: "AI",
-    label: "智能问答",
-    eyebrow: "RAG Chat",
-    title: "智能问答",
-    description: "围绕上传文档进行检索、问答和引用来源展示。",
-  },
-  {
-    key: "logs",
-    icon: "LG",
-    label: "检索记录",
-    eyebrow: "Retrieval Logs",
-    title: "检索记录",
-    description: "对比关键词检索与向量检索结果，辅助演示和排查。",
-  },
-  {
+const users = ref([]);
+const isLoadingUsers = ref(false);
+const updatingUserId = ref("");
+const usersMessage = ref("");
+const usersError = ref("");
+
+const oldPassword = ref("");
+const newPassword = ref("");
+const confirmNewPassword = ref("");
+const isChangingPassword = ref(false);
+const passwordMessage = ref("");
+const passwordError = ref("");
+
+const isAdmin = computed(() => currentUser.value?.role === "ADMIN");
+
+const navItems = computed(() => {
+  const baseItems = [
+    {
+      key: "library",
+      icon: "DB",
+      label: "知识库",
+      eyebrow: "Knowledge Base",
+      title: "知识库",
+      description: "管理文档、查看 chunk 规模，并核对数据库里的持久化结果。",
+    },
+    {
+      key: "chat",
+      icon: "AI",
+      label: "智能问答",
+      eyebrow: "RAG Chat",
+      title: "智能问答",
+      description: "围绕上传文档进行检索、问答和引用来源展示。",
+    },
+    {
+      key: "logs",
+      icon: "LG",
+      label: "检索记录",
+      eyebrow: "Retrieval Logs",
+      title: "检索记录",
+      description: "对比关键词检索与向量检索结果，查看个人问答历史。",
+    },
+  ];
+
+  if (isAdmin.value) {
+    baseItems.push({
+      key: "users",
+      icon: "US",
+      label: "用户管理",
+      eyebrow: "User Management",
+      title: "用户管理",
+      description: "管理系统账号、分配管理员与普通用户角色，并控制账号启用状态。",
+    });
+  }
+
+  baseItems.push({
     key: "settings",
     icon: "ST",
     label: "系统设置",
     eyebrow: "Settings",
     title: "系统设置",
-    description: "查看后端、模型、数据库与部署方式等环境配置。",
-  },
-];
+    description: "查看后端、模型、数据库配置，并修改当前账号密码。",
+  });
+
+  return baseItems;
+});
 
 const activeNav = computed(
-  () => navItems.find((item) => item.key === activePage.value) ?? navItems[1],
+  () => navItems.value.find((item) => item.key === activePage.value) ?? navItems.value[1],
 );
 
 const headerSearchActions = computed(() => {
-  const pageActions = navItems.map((item) => ({
+  const pageActions = navItems.value.map((item) => ({
     id: `page-${item.key}`,
     kind: "page",
     label: item.title,
@@ -178,6 +224,167 @@ function normalizeDocument(document) {
   };
 }
 
+function saveSession(token, user) {
+  authToken.value = token;
+  currentUser.value = user;
+  if (typeof window !== "undefined") {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+  }
+}
+
+function clearSession(notice = "") {
+  authToken.value = "";
+  currentUser.value = null;
+  documents.value = [];
+  chatHistory.value = [];
+  users.value = [];
+  retrievalRecords.value = [];
+  chatCitations.value = [];
+  selectedDocument.value = null;
+  activePage.value = "chat";
+  authNotice.value = notice;
+  if (typeof window !== "undefined") {
+    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+    window.localStorage.removeItem(USER_STORAGE_KEY);
+  }
+}
+
+async function apiFetch(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (authToken.value) {
+    headers.set("Authorization", `Bearer ${authToken.value}`);
+  }
+
+  const response = await fetch(`${apiBaseUrl}${path}`, {
+    ...options,
+    headers,
+  });
+
+  let result = null;
+  try {
+    result = await response.json();
+  } catch {
+    result = null;
+  }
+
+  if (response.status === 401 && authToken.value) {
+    clearSession(result?.message || "登录状态已失效，请重新登录。");
+    throw new Error(result?.message || "登录状态已失效，请重新登录。");
+  }
+
+  if (!response.ok || result?.success === false) {
+    if (!result && response.status >= 500) {
+      throw new Error("后端服务未启动或暂时无法连接，请确认 8080 端口后端已启动。");
+    }
+    throw new Error(result?.message || `HTTP ${response.status}`);
+  }
+
+  return result;
+}
+
+function fillDemoAccount(username, password) {
+  authMode.value = "login";
+  authUsername.value = username;
+  authPassword.value = password;
+  authError.value = "";
+}
+
+async function submitAuth() {
+  const username = authUsername.value.trim();
+  const password = authPassword.value;
+  authError.value = "";
+  authNotice.value = "";
+
+  if (!username || !password) {
+    authError.value = "请输入用户名和密码。";
+    return;
+  }
+
+  if (authMode.value === "register") {
+    if (password.length < 6) {
+      authError.value = "密码长度至少需要 6 位。";
+      return;
+    }
+    if (password !== authConfirmPassword.value) {
+      authError.value = "两次输入的密码不一致。";
+      return;
+    }
+  }
+
+  isSubmittingAuth.value = true;
+  try {
+    const endpoint = authMode.value === "register" ? "/api/auth/register" : "/api/auth/login";
+    const response = await fetch(`${apiBaseUrl}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    let result = null;
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
+    if (!response.ok || result?.success === false) {
+      if (!result && response.status >= 500) {
+        throw new Error("后端服务未启动或暂时无法连接，请确认 8080 端口后端已启动。");
+      }
+      throw new Error(result?.message || `HTTP ${response.status}`);
+    }
+
+    saveSession(result.data.token, result.data.user);
+    authPassword.value = "";
+    authConfirmPassword.value = "";
+    await initializeWorkspace();
+  } catch (error) {
+    authError.value = error instanceof Error ? error.message : "操作失败，请稍后重试。";
+  } finally {
+    isSubmittingAuth.value = false;
+  }
+}
+
+function logout() {
+  clearSession("已退出登录。");
+}
+
+async function restoreSession() {
+  isCheckingAuth.value = true;
+  if (typeof window === "undefined") {
+    isCheckingAuth.value = false;
+    return;
+  }
+
+  const savedToken = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+  if (!savedToken) {
+    isCheckingAuth.value = false;
+    return;
+  }
+
+  authToken.value = savedToken;
+  try {
+    const result = await apiFetch("/api/auth/me");
+    saveSession(savedToken, result.data);
+    await initializeWorkspace();
+  } catch (error) {
+    if (authToken.value) {
+      authNotice.value = "后端暂时离线，待 8080 端口后端启动后点右上角「刷新」即可自动恢复登录状态。";
+    }
+  } finally {
+    isCheckingAuth.value = false;
+  }
+}
+
+async function initializeWorkspace() {
+  uploadMessage.value = isAdmin.value
+    ? "支持 TXT、MD、Markdown，单个文件不超过 5MB"
+    : "当前为普通用户，可浏览知识库并提问；上传与删除文档需要管理员权限";
+  await Promise.all([loadDocuments(), loadChatHistory()]);
+  if (isAdmin.value) {
+    await loadUsers();
+  }
+}
+
 function addRetrievalRecord(type, query, matches, extra = {}) {
   retrievalRecords.value.unshift({
     id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -203,7 +410,11 @@ function updateViewportState() {
 }
 
 function setActivePage(pageKey) {
+  if (pageKey === "users" && !isAdmin.value) return;
   activePage.value = pageKey;
+  if (pageKey === "users" && isAdmin.value) {
+    loadUsers();
+  }
   if (isMobile.value) {
     sidebarMobileOpen.value = false;
   }
@@ -271,6 +482,9 @@ async function checkBackendHealth() {
     const result = await response.json();
     backendStatus.value = result?.data?.status === "UP" ? "online" : "offline";
     backendMessage.value = `${result?.data?.service ?? "backend"} · ${result?.data?.status ?? "UNKNOWN"}`;
+    if (backendStatus.value === "online" && !currentUser.value && authToken.value && !isCheckingAuth.value) {
+      await restoreSession();
+    }
   } catch (error) {
     backendStatus.value = "offline";
     backendMessage.value = error instanceof Error ? error.message : "连接失败";
@@ -278,15 +492,11 @@ async function checkBackendHealth() {
 }
 
 async function loadDocuments() {
+  if (!authToken.value) return;
   isLoadingDocuments.value = true;
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/documents`);
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
-
+    const result = await apiFetch("/api/documents");
     documents.value = (result?.data || []).map(normalizeDocument);
   } catch (error) {
     uploadMessage.value = error instanceof Error
@@ -308,7 +518,7 @@ async function sendQuestion() {
   chatCitations.value = [];
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/chat`, {
+    const result = await apiFetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -318,11 +528,6 @@ async function sendQuestion() {
         maxTokens: 512,
       }),
     });
-
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
 
     chatAnswer.value = result?.data?.answer || "后端没有返回回答内容";
     chatCitations.value = result?.data?.citations || [];
@@ -350,16 +555,11 @@ async function debugRetrieval() {
   chatCitations.value = [];
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/retrieval/debug`, {
+    const result = await apiFetch("/api/retrieval/debug", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: trimmedQuestion, topK: topK.value }),
     });
-
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
 
     const matches = result?.data?.matches || [];
     chatCitations.value = matches.map((match) => ({
@@ -396,16 +596,11 @@ async function debugVectorRetrieval() {
   chatCitations.value = [];
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/retrieval/vector-debug`, {
+    const result = await apiFetch("/api/retrieval/vector-debug", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ question: trimmedQuestion, topK: topK.value }),
     });
-
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
 
     const matches = result?.data?.matches || [];
     chatCitations.value = matches.map((match) => ({
@@ -437,6 +632,7 @@ async function debugVectorRetrieval() {
 }
 
 function openFilePicker() {
+  if (!isAdmin.value) return;
   fileInputRef.value?.click();
 }
 
@@ -447,12 +643,7 @@ async function openDocumentDetails(document) {
   isLoadingDocumentDetails.value = true;
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/documents/${document.documentId}/chunks`);
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
-
+    const result = await apiFetch(`/api/documents/${document.documentId}/chunks`);
     selectedDocumentChunks.value = result?.data || [];
   } catch (error) {
     documentDetailsError.value = error instanceof Error
@@ -486,15 +677,10 @@ async function uploadDocument(event) {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await fetch(`${apiBaseUrl}/api/documents/upload`, {
+    const result = await apiFetch("/api/documents/upload", {
       method: "POST",
       body: formData,
     });
-
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
 
     const uploaded = result.data;
     uploadMessage.value = `${uploaded.fileName} 解析成功，${uploaded.charCount} 个字符，切分为 ${uploaded.chunkCount} 个 chunk。预览：${uploaded.preview}`;
@@ -508,7 +694,7 @@ async function uploadDocument(event) {
 }
 
 async function deleteDocument(document) {
-  if (deletingDocumentId.value) return;
+  if (deletingDocumentId.value || !isAdmin.value) return;
 
   const confirmed = window.confirm(`确定删除《${document.fileName}》吗？对应 chunks 也会一起删除。`);
   if (!confirmed) return;
@@ -516,13 +702,9 @@ async function deleteDocument(document) {
   deletingDocumentId.value = document.documentId;
 
   try {
-    const response = await fetch(`${apiBaseUrl}/api/documents/${document.documentId}`, {
+    await apiFetch(`/api/documents/${document.documentId}`, {
       method: "DELETE",
     });
-    const result = await response.json();
-    if (!response.ok || result?.success === false) {
-      throw new Error(result?.message || `HTTP ${response.status}`);
-    }
 
     documents.value = documents.value.filter((item) => item.documentId !== document.documentId);
     uploadMessage.value = `已删除 ${document.fileName}`;
@@ -533,18 +715,18 @@ async function deleteDocument(document) {
   }
 }
 
-const historyError = ref("");
-
 async function loadChatHistory() {
+  if (!authToken.value) return;
   isLoadingHistory.value = true;
   historyError.value = "";
   try {
-    const response = await fetch(apiBaseUrl + "/api/chat/history");
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.message || response.statusText);
-    chatHistory.value = result.data;
+    const result = await apiFetch("/api/chat/history");
+    chatHistory.value = (result.data || []).map((item) => ({
+      ...item,
+      createdAtLabel: formatTime(item.createdAt),
+    }));
   } catch (error) {
-    historyError.value = "加载问答历史失败：" + error.message;
+    historyError.value = "加载问答历史失败：" + (error instanceof Error ? error.message : "未知错误");
   } finally {
     isLoadingHistory.value = false;
   }
@@ -560,18 +742,119 @@ function openChatHistory(item) {
 }
 
 async function clearChatHistory() {
-  if (!window.confirm("确定清空所有问答历史和引用记录吗？")) return;
+  if (!window.confirm("确定清空当前账号的所有问答历史和引用记录吗？")) return;
   isClearingHistory.value = true;
   historyError.value = "";
   try {
-    const response = await fetch(apiBaseUrl + "/api/chat/history", { method: "DELETE" });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.message || response.statusText);
+    await apiFetch("/api/chat/history", { method: "DELETE" });
     chatHistory.value = [];
   } catch (error) {
-    historyError.value = "清空问答历史失败：" + error.message;
+    historyError.value = "清空问答历史失败：" + (error instanceof Error ? error.message : "未知错误");
   } finally {
     isClearingHistory.value = false;
+  }
+}
+
+async function loadUsers() {
+  if (!isAdmin.value) return;
+  isLoadingUsers.value = true;
+  usersError.value = "";
+  try {
+    const result = await apiFetch("/api/users");
+    users.value = (result.data || []).map((user) => ({
+      ...user,
+      createdAtLabel: formatTime(user.createdAt),
+    }));
+  } catch (error) {
+    usersError.value = error instanceof Error ? `加载用户失败：${error.message}` : "加载用户失败";
+  } finally {
+    isLoadingUsers.value = false;
+  }
+}
+
+async function toggleUserRole(user) {
+  if (updatingUserId.value) return;
+  const nextRole = user.role === "ADMIN" ? "USER" : "ADMIN";
+  const nextLabel = nextRole === "ADMIN" ? "管理员" : "普通用户";
+  if (!window.confirm(`确定将用户「${user.username}」的角色调整为「${nextLabel}」吗？`)) return;
+
+  updatingUserId.value = user.id;
+  usersError.value = "";
+  usersMessage.value = "";
+  try {
+    const result = await apiFetch(`/api/users/${user.id}/role`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role: nextRole }),
+    });
+    usersMessage.value = `已将 ${result.data.username} 的角色修改为 ${result.data.roleName}`;
+    await loadUsers();
+  } catch (error) {
+    usersError.value = error instanceof Error ? error.message : "修改角色失败";
+  } finally {
+    updatingUserId.value = "";
+  }
+}
+
+async function toggleUserStatus(user) {
+  if (updatingUserId.value) return;
+  const nextEnabled = !user.enabled;
+  const actionLabel = nextEnabled ? "启用" : "禁用";
+  if (!window.confirm(`确定${actionLabel}用户「${user.username}」吗？`)) return;
+
+  updatingUserId.value = user.id;
+  usersError.value = "";
+  usersMessage.value = "";
+  try {
+    const result = await apiFetch(`/api/users/${user.id}/status`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: nextEnabled }),
+    });
+    usersMessage.value = `已${actionLabel}账号 ${result.data.username}`;
+    await loadUsers();
+  } catch (error) {
+    usersError.value = error instanceof Error ? error.message : "更新账号状态失败";
+  } finally {
+    updatingUserId.value = "";
+  }
+}
+
+async function submitChangePassword() {
+  passwordMessage.value = "";
+  passwordError.value = "";
+
+  if (!oldPassword.value || !newPassword.value) {
+    passwordError.value = "请填写原密码和新密码。";
+    return;
+  }
+  if (newPassword.value.length < 6) {
+    passwordError.value = "新密码长度至少 6 位。";
+    return;
+  }
+  if (newPassword.value !== confirmNewPassword.value) {
+    passwordError.value = "两次输入的新密码不一致。";
+    return;
+  }
+
+  isChangingPassword.value = true;
+  try {
+    await apiFetch("/api/auth/password", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        oldPassword: oldPassword.value,
+        newPassword: newPassword.value,
+      }),
+    });
+    oldPassword.value = "";
+    newPassword.value = "";
+    confirmNewPassword.value = "";
+    passwordMessage.value = "密码已更新，下次登录请使用新密码。";
+  } catch (error) {
+    passwordError.value = error instanceof Error ? error.message : "修改密码失败";
+  } finally {
+    isChangingPassword.value = false;
   }
 }
 
@@ -580,8 +863,7 @@ onMounted(() => {
   window.addEventListener("resize", updateViewportState);
   window.addEventListener("keydown", handleEscape);
   checkBackendHealth();
-  loadDocuments();
-  loadChatHistory();
+  restoreSession();
 });
 
 onBeforeUnmount(() => {
@@ -591,7 +873,101 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div v-if="!currentUser" class="auth-shell">
+    <section class="auth-card">
+      <div class="auth-card-top">
+        <div class="brand">
+          <span class="brand-mark">智</span>
+          <div>
+            <strong>智库问答</strong>
+            <p class="auth-subtitle">基于 Spring Boot 的知识库问答系统</p>
+          </div>
+        </div>
+        <div class="backend-health compact-health" :class="backendStatus">
+          <span class="health-dot"></span>
+          <strong>{{ statusLabel }}</strong>
+          <button type="button" @click="checkBackendHealth">刷新</button>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button
+          type="button"
+          class="auth-tab"
+          :class="{ active: authMode === 'login' }"
+          @click="authMode = 'login'; authError = ''"
+        >
+          账号登录
+        </button>
+        <button
+          type="button"
+          class="auth-tab"
+          :class="{ active: authMode === 'register' }"
+          @click="authMode = 'register'; authError = ''"
+        >
+          用户注册
+        </button>
+      </div>
+
+      <div v-if="isCheckingAuth" class="document-empty">正在检查登录状态...</div>
+
+      <form v-else class="auth-form" @submit.prevent="submitAuth">
+        <label class="auth-field">
+          <span>用户名</span>
+          <input
+            v-model="authUsername"
+            type="text"
+            autocomplete="username"
+            placeholder="请输入用户名（3-32位字母/数字/下划线）"
+          />
+        </label>
+
+        <label class="auth-field">
+          <span>密码</span>
+          <input
+            v-model="authPassword"
+            type="password"
+            :autocomplete="authMode === 'login' ? 'current-password' : 'new-password'"
+            placeholder="请输入密码（至少 6 位）"
+          />
+        </label>
+
+        <label v-if="authMode === 'register'" class="auth-field">
+          <span>确认密码</span>
+          <input
+            v-model="authConfirmPassword"
+            type="password"
+            autocomplete="new-password"
+            placeholder="请再次输入密码"
+          />
+        </label>
+
+        <div v-if="authNotice" class="auth-notice">{{ authNotice }}</div>
+        <div v-if="authError" class="document-error">{{ authError }}</div>
+
+        <button type="submit" class="primary-button auth-submit" :disabled="isSubmittingAuth">
+          {{ isSubmittingAuth ? "提交中..." : authMode === "login" ? "登录进入系统" : "注册并登录" }}
+        </button>
+      </form>
+
+      <div class="auth-demo-box">
+        <div class="auth-demo-header">
+          <strong>本地默认演示账号</strong>
+          <span>支持不同角色权限对比演示</span>
+        </div>
+        <div class="auth-demo-actions">
+          <button type="button" class="secondary-button compact-button" @click="fillDemoAccount('admin', 'admin123')">
+            填入管理员（admin / admin123）
+          </button>
+          <button type="button" class="secondary-button compact-button" @click="fillDemoAccount('user', 'user123')">
+            填入普通用户（user / user123）
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div v-else class="app-shell">
     <input ref="fileInputRef" class="file-input" type="file" accept=".txt,.md,.markdown" @change="uploadDocument" />
     <div v-if="sidebarMobileOpen" class="sidebar-backdrop" @click="closeSidebar"></div>
     <aside class="sidebar"
@@ -646,6 +1022,13 @@ onBeforeUnmount(() => {
           <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
           <option value="deepseek-chat">DeepSeek Chat</option>
         </select>
+        <div class="user-chip">
+          <div class="user-chip-meta">
+            <strong>{{ currentUser.username }}</strong>
+            <span class="role-badge" :class="{ admin: isAdmin }">{{ currentUser.roleName }}</span>
+          </div>
+          <button type="button" class="secondary-button compact-button" @click="logout">退出</button>
+        </div>
       </header>
 
       <section v-if="activePage === 'chat'" class="content-grid">
@@ -653,9 +1036,16 @@ onBeforeUnmount(() => {
           <div class="panel-heading">
             <h1>文档管理</h1>
             <div class="upload-actions">
-              <button class="primary-button" type="button" :disabled="isUploading" @click="openFilePicker">
+              <button
+                v-if="isAdmin"
+                class="primary-button"
+                type="button"
+                :disabled="isUploading"
+                @click="openFilePicker"
+              >
                 {{ isUploading ? "上传中" : "上传文档" }}
               </button>
+              <span v-else class="role-hint">只读浏览</span>
             </div>
           </div>
 
@@ -679,7 +1069,7 @@ onBeforeUnmount(() => {
           <div class="document-list">
             <div v-if="isLoadingDocuments" class="document-empty">正在加载文档列表...</div>
             <div v-else-if="!documents.length" class="document-empty">
-              还没有文档。先上传一个 Markdown 或 TXT 文件。
+              {{ isAdmin ? "还没有文档。先上传一个 Markdown 或 TXT 文件。" : "知识库暂无文档，请等待管理员上传。" }}
             </div>
             <article
               v-for="doc in documents"
@@ -703,6 +1093,7 @@ onBeforeUnmount(() => {
                   查看 chunks
                 </button>
                 <button
+                  v-if="isAdmin"
                   type="button"
                   class="danger-button"
                   :disabled="deletingDocumentId === doc.documentId"
@@ -827,9 +1218,16 @@ onBeforeUnmount(() => {
               <p class="eyebrow">Documents</p>
               <h2>文档清单</h2>
             </div>
-            <button class="primary-button" type="button" :disabled="isUploading" @click="openFilePicker">
+            <button
+              v-if="isAdmin"
+              class="primary-button"
+              type="button"
+              :disabled="isUploading"
+              @click="openFilePicker"
+            >
               {{ isUploading ? "上传中" : "上传文档" }}
             </button>
+            <span v-else class="role-hint">普通用户仅支持浏览与检索</span>
           </div>
           <div class="document-list">
             <div v-if="!documents.length" class="document-empty">暂无文档。</div>
@@ -853,6 +1251,7 @@ onBeforeUnmount(() => {
                   查看详情
                 </button>
                 <button
+                  v-if="isAdmin"
                   class="danger-button"
                   type="button"
                   :disabled="deletingDocumentId === doc.documentId"
@@ -905,7 +1304,7 @@ onBeforeUnmount(() => {
           <div class="panel-heading">
             <div>
               <p class="eyebrow">Chat History</p>
-              <h2>问答历史</h2>
+              <h2>我的问答历史（{{ currentUser.username }}）</h2>
             </div>
             <div class="history-actions">
               <button class="secondary-button" type="button" @click="loadChatHistory">刷新</button>
@@ -917,7 +1316,7 @@ onBeforeUnmount(() => {
           <div class="record-list">
             <div v-if="historyError" class="document-error">{{ historyError }}</div>
             <div v-if="isLoadingHistory" class="document-empty">正在加载问答历史...</div>
-            <div v-else-if="!chatHistory.length" class="document-empty">暂无问答历史。完成一次发送后，这里会自动记录问题和回答。</div>
+            <div v-else-if="!chatHistory.length" class="document-empty">暂无问答历史。完成一次发送后，这里会自动记录你的问题和回答（各账号独立隔离）。</div>
             <button
               v-for="item in chatHistory"
               v-else
@@ -940,6 +1339,65 @@ onBeforeUnmount(() => {
         </section>
       </section>
 
+      <section v-else-if="activePage === 'users' && isAdmin" class="page-content">
+        <div class="page-hero">
+          <p class="eyebrow">{{ activeNav.eyebrow }}</p>
+          <h1>{{ activeNav.title }}</h1>
+          <span>{{ activeNav.description }}</span>
+        </div>
+
+        <section class="panel page-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Accounts</p>
+              <h2>系统账号列表（共 {{ users.length }} 人）</h2>
+            </div>
+            <button class="secondary-button" type="button" :disabled="isLoadingUsers" @click="loadUsers">
+              {{ isLoadingUsers ? "刷新中" : "刷新列表" }}
+            </button>
+          </div>
+
+          <div v-if="usersMessage" class="auth-notice">{{ usersMessage }}</div>
+          <div v-if="usersError" class="document-error">{{ usersError }}</div>
+
+          <div class="user-list">
+            <div v-if="isLoadingUsers" class="document-empty">正在加载用户列表...</div>
+            <div v-else-if="!users.length" class="document-empty">暂无用户记录。</div>
+            <article v-for="user in users" v-else :key="user.id" class="user-row">
+              <div class="user-row-main">
+                <div class="user-row-title">
+                  <strong>{{ user.username }}</strong>
+                  <span class="role-badge" :class="{ admin: user.role === 'ADMIN' }">{{ user.roleName }}</span>
+                  <span class="status-pill" :class="{ disabled: !user.enabled }">
+                    {{ user.enabled ? "已启用" : "已禁用" }}
+                  </span>
+                  <span v-if="user.id === currentUser.id" class="self-tag">当前登录</span>
+                </div>
+                <small>ID {{ user.id }} · 创建于 {{ user.createdAtLabel }}</small>
+              </div>
+              <div class="user-row-actions">
+                <button
+                  type="button"
+                  class="secondary-button compact-button"
+                  :disabled="updatingUserId === user.id || user.id === currentUser.id"
+                  @click="toggleUserRole(user)"
+                >
+                  {{ user.role === "ADMIN" ? "设为普通用户" : "设为管理员" }}
+                </button>
+                <button
+                  type="button"
+                  :class="user.enabled ? 'danger-button' : 'primary-button compact-button'"
+                  :disabled="updatingUserId === user.id || user.id === currentUser.id"
+                  @click="toggleUserStatus(user)"
+                >
+                  {{ user.enabled ? "禁用账号" : "启用账号" }}
+                </button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </section>
+
       <section v-else class="page-content">
         <div class="page-hero">
           <p class="eyebrow">{{ activeNav.eyebrow }}</p>
@@ -949,6 +1407,27 @@ onBeforeUnmount(() => {
 
         <div class="settings-grid">
           <section class="panel settings-panel">
+            <p class="eyebrow">Account Security</p>
+            <h2>账号与密码</h2>
+            <dl>
+              <dt>当前账号</dt>
+              <dd>{{ currentUser.username }}（{{ currentUser.roleName }}）</dd>
+              <dt>权限范围</dt>
+              <dd>{{ isAdmin ? "文档上传/删除、用户管理、检索与问答" : "知识浏览、检索调试、智能问答与个人历史" }}</dd>
+            </dl>
+            <form class="password-form" @submit.prevent="submitChangePassword">
+              <input v-model="oldPassword" type="password" placeholder="输入原密码" autocomplete="current-password" />
+              <input v-model="newPassword" type="password" placeholder="输入新密码（至少 6 位）" autocomplete="new-password" />
+              <input v-model="confirmNewPassword" type="password" placeholder="再次确认新密码" autocomplete="new-password" />
+              <div v-if="passwordMessage" class="auth-notice">{{ passwordMessage }}</div>
+              <div v-if="passwordError" class="document-error">{{ passwordError }}</div>
+              <button type="submit" class="primary-button" :disabled="isChangingPassword">
+                {{ isChangingPassword ? "修改中..." : "修改密码" }}
+              </button>
+            </form>
+          </section>
+
+          <section class="panel settings-panel">
             <p class="eyebrow">Backend</p>
             <h2>后端服务</h2>
             <dl>
@@ -956,8 +1435,8 @@ onBeforeUnmount(() => {
               <dd>{{ apiBaseUrl || "Vite 代理 → http://127.0.0.1:8080" }}</dd>
               <dt>状态</dt>
               <dd>{{ statusLabel }} · {{ backendMessage }}</dd>
-              <dt>核心接口</dt>
-              <dd>/api/documents、/api/chat、/api/retrieval/vector-debug</dd>
+              <dt>认证方式</dt>
+              <dd>Bearer Token（HMAC-SHA256 签名）+ 后端拦截器角色校验</dd>
             </dl>
           </section>
 
@@ -976,27 +1455,14 @@ onBeforeUnmount(() => {
 
           <section class="panel settings-panel">
             <p class="eyebrow">Database</p>
-            <h2>数据库</h2>
+            <h2>数据库（11 张表）</h2>
             <dl>
               <dt>本地开发</dt>
-              <dd>H2 file database</dd>
-              <dt>面试展示</dt>
-              <dd>MySQL profile · rag_knowledge</dd>
-              <dt>核心表</dt>
-              <dd>documents、document_chunks、chat_history、chat_history_citations</dd>
-            </dl>
-          </section>
-
-          <section class="panel settings-panel">
-            <p class="eyebrow">Deploy</p>
-            <h2>部署说明</h2>
-            <dl>
-              <dt>演示方案</dt>
-              <dd>Cloudflare Tunnel 暴露本地服务</dd>
-              <dt>生产方案</dt>
-              <dd>Linux + Nginx + Spring Boot Jar + Python 服务 + MySQL</dd>
-              <dt>Nginx 职责</dt>
-              <dd>托管前端 dist，并反向代理 /api 到后端</dd>
+              <dd>H2 file database（默认）</dd>
+              <dt>正式数据库</dt>
+              <dd>MySQL 8.1 · rag_knowledge（Profile 切换）</dd>
+              <dt>数据表</dt>
+              <dd>documents、document_chunks、chat_history、chat_history_citations、users、roles、user_roles、categories、tags、knowledge_entries、knowledge_entry_tags</dd>
             </dl>
           </section>
         </div>

@@ -37,3 +37,8 @@ app:
   embedding:
     base-url: ${EMBEDDING_BASE_URL:http://127.0.0.1:8001}
     timeout: ${EMBEDDING_TIMEOUT:10s}
+  auth:
+    secret: ${APP_AUTH_SECRET:rag-knowledge-local-dev-secret-2026}
+    token-ttl-hours: ${APP_AUTH_TOKEN_TTL_HOURS:24}
+    default-admin-password: ${APP_DEFAULT_ADMIN_PASSWORD:admin123}
+    default-user-password: ${APP_DEFAULT_USER_PASSWORD:user123}
