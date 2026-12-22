@@ -274,6 +274,9 @@ async function apiFetch(path, options = {}) {
   }
 
   if (!response.ok || result?.success === false) {
+    if (!result && response.status >= 500) {
+      throw new Error("后端服务未启动或暂时无法连接，请确认 8080 端口后端已启动。");
+    }
     throw new Error(result?.message || `HTTP ${response.status}`);
   }
 
@@ -317,8 +320,16 @@ async function submitAuth() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     });
-    const result = await response.json();
+    let result = null;
+    try {
+      result = await response.json();
+    } catch {
+      result = null;
+    }
     if (!response.ok || result?.success === false) {
+      if (!result && response.status >= 500) {
+        throw new Error("后端服务未启动或暂时无法连接，请确认 8080 端口后端已启动。");
+      }
       throw new Error(result?.message || `HTTP ${response.status}`);
     }
 
@@ -355,8 +366,10 @@ async function restoreSession() {
     const result = await apiFetch("/api/auth/me");
     saveSession(savedToken, result.data);
     await initializeWorkspace();
-  } catch {
-    clearSession("");
+  } catch (error) {
+    if (authToken.value) {
+      authNotice.value = "后端暂时离线，待 8080 端口后端启动后点右上角「刷新」即可自动恢复登录状态。";
+    }
   } finally {
     isCheckingAuth.value = false;
   }
@@ -469,6 +482,9 @@ async function checkBackendHealth() {
     const result = await response.json();
     backendStatus.value = result?.data?.status === "UP" ? "online" : "offline";
     backendMessage.value = `${result?.data?.service ?? "backend"} · ${result?.data?.status ?? "UNKNOWN"}`;
+    if (backendStatus.value === "online" && !currentUser.value && authToken.value && !isCheckingAuth.value) {
+      await restoreSession();
+    }
   } catch (error) {
     backendStatus.value = "offline";
     backendMessage.value = error instanceof Error ? error.message : "连接失败";

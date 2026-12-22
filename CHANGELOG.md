@@ -2,6 +2,14 @@
 
 每次新增功能或修复问题时，在顶部按日期追加记录，写明用户能看到的变化、复现或演示步骤、验证结果和未验证项。涉及数据库变更时，补充升级与回退方法。每项独立改动使用一条中文 Git 提交说明。
 
+## 2026-12-22 修复向量检索 400 报错与后端离线登录体验
+
+- **问题 1（向量检索 HTTP 400）**　Java `RestClient` 默认按 `Transfer-Encoding: chunked` 发送请求体，未携带 `Content-Length`，而 `embedding-service/app.py` 仅按 `Content-Length` 读取请求体，导致读取到空内容并返回 `400 text is required`。
+- **修复 1**　在 `EmbeddingClient` 中先序列化 JSON 字节数组并显式设置 `Content-Length`，同时区分 HTTP 错误状态码与服务未启动错误；在 `embedding-service/app.py` 中补充 `Transfer-Encoding: chunked` 请求体读取支持，双端兼容。
+- **问题 2（后端离线时的前端登录提示）**　后端停机期间前端登录接口解析代理空响应会显示英文 `Unexpected end of JSON input`，且刷新页面会清空本地有效 Token。
+- **修复 2**　在 `frontend/src/App.vue` 中对非 JSON/5xx 代理响应给出明确中文提示；仅在后端返回 `401` 时清空登录态，后端重启后点击「刷新」可自动恢复登录状态。
+- **验证结果**　新增 `EmbeddingClientTest` 验证真实 HTTP 请求携带 `Content-Length`；Python 向量服务实测 `Content-Length` 与 `chunked` 两种请求均返回 `200`；`mvn test`（22 项）与 `npm run build` 全部通过。
+
 ## 2026-12-21 实现用户登录注册、角色权限控制与问答历史隔离
 
 - **用户与认证**　新增 `POST /api/auth/register`、`POST /api/auth/login`、`GET /api/auth/me`、`PUT /api/auth/password`。密码使用 `PBKDF2WithHmacSHA256` 加随机盐哈希存储，登录后签发 `HMAC-SHA256` 签名 Bearer Token。系统启动时自动幂等初始化 `ADMIN`（管理员）和 `USER`（普通用户）角色，以及默认演示账号 `admin / admin123`、`user / user123`（均可通过环境变量覆盖）。
