@@ -4,3 +4,4 @@ backend/*.log
 frontend/dist/
 frontend/node_modules/
 frontend/*.log
+**/__pycache__/

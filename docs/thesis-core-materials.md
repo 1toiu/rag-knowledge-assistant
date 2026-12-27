@@ -1,419 +1,220 @@
 # 知识库问答系统毕业设计核心材料
 
-本文档根据当前项目实际代码整理，可用于毕业论文的需求分析、系统设计、系统实现、系统测试和总结展望等章节。项目题目建议使用：**基于 Spring Boot 的知识库问答系统设计与实现**。
+本文档根据当前项目实际代码与实测结果整理（已更新至 2026-12-27），可用于毕业论文的需求分析、系统设计、系统实现、系统测试和总结展望等章节。项目题目：**基于 Spring Boot 的知识库问答系统设计与实现**，系统名称：**智库问答**。
 
 ## 1. 需求分析与功能模块
 
 ### 1.1 项目目标
 
-传统大语言模型无法直接获取用户本地文档中的最新或私有知识。为了让用户能够围绕自己的文档进行检索和问答，本系统设计并实现文档管理、文本切分、知识检索、大模型问答、引用来源展示和问答历史管理等功能。
+传统大语言模型无法直接获取用户本地文档中的最新或私有知识。为了让个人或团队能够围绕私有资料进行规范化管理、检索和问答，本系统设计并实现了用户权限控制、文档导入与切分、结构化知识条目管理、分类与标签管理、知识检索、DeepSeek 智能问答、引用来源展示和个人问答历史管理等功能。
 
-系统以完整的信息系统实现为重点，不进行复杂算法优化。关键词检索作为智能问答的稳定主链路，向量检索作为扩展实验，用于比较不同检索方式并辅助分析回答质量。
+系统以完整、稳定、可解释的 Web 信息系统实现为重点，不进行复杂算法堆砌。关键词检索作为智能问答的稳定主链路，独立的 Python 向量检索服务作为对比实验模块，用于验证跨服务检索链路并对比不同检索方式的效果与耗时。
 
 ### 1.2 用户角色
 
-当前系统面向单一普通用户，不区分管理员和普通用户。用户可以上传和管理本地知识文档、查看文档切分结果、输入问题、调试检索结果、查看模型回答及引用来源，并管理问答历史。
+系统区分**管理员（ADMIN）**和**普通用户（USER）**两种角色，并在后端通过拦截器统一校验接口权限：
+
+- **普通用户（USER）**：可注册登录、修改个人密码、浏览原始文档和知识条目详情、按关键词/分类/标签筛选知识、执行关键词检索与向量检索调试、发起 DeepSeek 智能问答，并查看或清空**个人专属**的问答历史记录。
+- **管理员（ADMIN）**：除拥有普通用户的全部能力外，还负责上传与删除知识文档、新增/编辑/删除知识条目（自动同步更新可检索内容）、管理分类与标签、查看系统用户列表并调整账号角色或启禁用状态。
 
 ### 1.3 功能需求
 
 | 编号 | 功能名称 | 功能说明 |
 | --- | --- | --- |
-| F01 | 文档上传 | 上传 TXT、MD 或 Markdown 文档，单个文件不超过 5MB |
-| F02 | 文件校验 | 校验空文件、扩展名、文件大小、文件名和同名文档 |
-| F03 | 文本解析 | 使用 UTF-8 读取文档内容，并生成字符数和内容预览 |
-| F04 | 文本切分 | 按固定长度切分文档，并使用 overlap 保留相邻片段上下文 |
-| F05 | 文档管理 | 查询文档列表、查看 Chunk 详情和删除文档 |
-| F06 | 关键词检索 | 根据用户问题召回 Top-K 相关知识片段 |
-| F07 | 向量检索调试 | 调用 Python embedding 服务，计算余弦相似度并返回 Top-K 结果 |
-| F08 | 智能问答 | 将检索片段拼接为上下文并调用 DeepSeek 生成回答 |
-| F09 | 引用展示 | 展示回答依据的文件名、Chunk 编号、匹配分数和片段预览 |
-| F10 | 问答历史 | 保存问题、回答、模型、时间和引用快照，支持查询与清空 |
-| F11 | 状态检查 | 检查 Spring Boot 后端是否正常运行 |
-| F12 | 工作台搜索 | 搜索系统页面、文档、检索记录和问答历史 |
+| F01 | 用户认证与密码安全 | 支持用户注册、登录、获取当前用户信息与修改密码，密码使用 PBKDF2WithHmacSHA256 加盐哈希存储 |
+| F02 | 角色权限与用户管理 | 区分 ADMIN 与 USER 角色，后端拦截器强制鉴权；管理员可查看用户列表、切换角色和启禁用账号 |
+| F03 | 文档上传与校验 | 管理员上传 TXT、MD 或 Markdown 文档（最大 5MB），校验空文件、扩展名、大小和同名冲突 |
+| F04 | 文本解析与切分 | 按 UTF-8 解析文本并按 500 字符固定窗口 + 80 字符重叠切分为 Chunks，持久化保存 |
+| F05 | 知识条目管理 | 管理员新增、修改、删除知识条目，保存后在同一事务内同步更新可检索 Chunks；支持按标题/分类/标签组合筛选 |
+| F06 | 分类与标签管理 | 管理员维护知识分类与主题标签，知识条目支持单分类与多标签关联；删除分类或标签时保留知识正文 |
+| F07 | 关键词检索与中文优化 | 基于词项提取与中文连续 2-gram 匹配召回 Top-K 片段（同时覆盖上传文档与知识条目） |
+| F08 | 向量检索对比调试 | 调用 Python Embedding 服务计算 64 维哈希向量余弦相似度并返回 Top-K 对比结果 |
+| F09 | 智能问答与引用溯源 | 将检索片段拼接为上下文调用 DeepSeek 生成回答，展示来源文件名、Chunk 编号、分数和预览 |
+| F10 | 个人问答历史隔离 | 按 `user_id` 持久化保存提问、回答、模型与引用快照，不同账号互相隔离，支持回看与清空 |
+| F11 | 门户与前端工作台 | 基于 Vue 3 + Element Plus 实现系统主页、登录注册、问答、条目、文档、分类标签、历史、用户与设置 9 类页面 |
 
 ### 1.4 非功能需求
 
 | 类型 | 具体要求 |
 | --- | --- |
-| 易用性 | 页面提供清晰的上传、检索、发送、删除和查看详情入口 |
-| 可靠性 | 对不合法文件和请求参数进行校验，异常通过统一响应返回 |
-| 可维护性 | 前端、业务后端、模型接口和 embedding 服务分层组织 |
-| 可扩展性 | H2 与 MySQL 可以通过 Spring Profile 切换，embedding 服务可独立替换 |
-| 安全性 | DeepSeek API Key 通过环境变量注入，不写入前端和代码仓库 |
-| 可追溯性 | 模型回答带有结构化引用，历史记录保存引用快照 |
-| 兼容性 | 页面适配桌面端和窄屏，浏览器缩放时侧边栏不挤压主内容 |
+| 易用性 | 基于 Element Plus 提供统一的表格、弹窗、筛选、加载态、空状态与操作确认提示 |
+| 可靠性 | 对不合法文件、表单参数和越权操作进行校验，异常通过统一 `ApiResponse` 返回 |
+| 可维护性 | 前端拆分统一请求层与 9 个业务页面组件；后端按 auth、document、knowledge、retrieval、chat、llm、embedding 分包 |
+| 可扩展性 | H2 与 MySQL 8.1 通过 Spring Profile 无代码切换，Python Embedding 服务独立解耦 |
+| 安全性 | 密码加盐哈希存储、无状态 HMAC-SHA256 Bearer Token 鉴权、禁用账号即时失效、API Key 通过环境变量注入 |
+| 可追溯性 | 模型回答绑定结构化引用，问答历史保存引用快照，原文档删除后仍保留历史出处 |
+| 兼容性 | 支持桌面端折叠侧边栏与移动端抽屉菜单，适配常见浏览器窗口宽度 |
 
 ### 1.5 功能模块图
 
 ```mermaid
 flowchart TB
-    S["知识库问答系统"]
+    S["智库问答系统"]
+    S --> A["用户与权限模块"]
     S --> D["文档管理模块"]
-    S --> Q["智能问答模块"]
-    S --> R["检索调试模块"]
-    S --> H["历史记录模块"]
-    S --> M["系统状态模块"]
+    S --> K["知识条目与分类标签模块"]
+    S --> Q["智能问答与检索模块"]
+    S --> H["历史与系统管理模块"]
 
-    D --> D1["文档上传与校验"]
-    D --> D2["文本解析与 Chunk 切分"]
-    D --> D3["文档列表与详情"]
-    D --> D4["文档删除"]
+    A --> A1["注册登录与改密"]
+    A --> A2["Bearer Token 拦截鉴权"]
+    A --> A3["用户角色与启禁用管理"]
 
-    Q --> Q1["问题与模型参数校验"]
-    Q --> Q2["关键词召回 Top-K"]
-    Q --> Q3["构造 Prompt"]
-    Q --> Q4["调用 DeepSeek"]
-    Q --> Q5["回答与引用展示"]
+    D --> D1["文档上传与格式校验"]
+    D --> D2["UTF-8 解析与 Chunk 切分"]
+    D --> D3["文档列表、详情与级联删除"]
 
-    R --> R1["关键词检索调试"]
-    R --> R2["向量检索调试"]
-    R --> R3["检索结果对比"]
+    K --> K1["知识条目 CRUD 与组合筛选"]
+    K --> K2["编辑自动同步 Chunks"]
+    K --> K3["分类管理与多标签管理"]
 
-    H --> H1["问答历史查询"]
-    H --> H2["引用快照恢复"]
-    H --> H3["历史清空"]
+    Q --> Q1["关键词 2-gram Top-K 召回"]
+    Q --> Q2["Python 向量相似度对比调试"]
+    Q --> Q3["DeepSeek 上下文问答与引用展示"]
 
-    M --> M1["后端健康检查"]
-    M --> M2["模型与数据库配置展示"]
+    H --> H1["按用户隔离的问答历史与回看"]
+    H --> H2["系统主页概览与健康检查"]
 ```
 
-## 2. 数据库表结构说明
+## 2. 数据库表结构说明（11 张核心表）
 
 ### 2.1 数据库设计
 
-系统本地开发默认使用 H2 文件数据库，同时提供 MySQL 配置。业务代码通过 Spring `JdbcTemplate` 访问数据库，不依赖具体数据库实现。数据库包含 `documents`、`document_chunks`、`chat_history` 和 `chat_history_citations` 四张核心表。
+系统默认提供 H2 本地开发/测试配置与 MySQL 8.1 正式配置，通过 `SPRING_PROFILES_ACTIVE=mysql` 切换，业务层统一使用 Spring `JdbcTemplate`。数据库严格按开题报告设计 **11 张表**：
+
+- 文档与切片：`documents`、`document_chunks`
+- 问答历史与引用快照：`chat_history`（含 `user_id` 实现隔离）、`chat_history_citations`
+- 用户与权限：`users`、`roles`、`user_roles`
+- 知识管理与组织：`categories`、`tags`、`knowledge_entries`、`knowledge_entry_tags`
 
 ```mermaid
 erDiagram
-    DOCUMENTS ||--o{ DOCUMENT_CHUNKS : contains
+    USERS ||--o{ USER_ROLES : has
+    ROLES ||--o{ USER_ROLES : assigned_to
+    USERS ||--o{ CHAT_HISTORY : asks
     CHAT_HISTORY ||--o{ CHAT_HISTORY_CITATIONS : records
-
-    DOCUMENTS {
-        varchar id PK
-        varchar file_name
-        varchar extension
-        bigint size_bytes
-        int char_count
-        text content
-        timestamp uploaded_at
-    }
-
-    DOCUMENT_CHUNKS {
-        varchar id PK
-        varchar document_id FK
-        int chunk_index
-        int start_offset
-        int end_offset
-        int char_count
-        text content
-    }
-
-    CHAT_HISTORY {
-        varchar id PK
-        text question
-        text answer
-        varchar model
-        int citation_count
-        timestamp created_at
-    }
-
-    CHAT_HISTORY_CITATIONS {
-        varchar history_id PK,FK
-        int citation_order PK
-        varchar document_id
-        varchar chunk_id
-        varchar file_name
-        int chunk_index
-        int score
-        text preview
-    }
+    DOCUMENTS ||--o{ DOCUMENT_CHUNKS : contains
+    CATEGORIES ||--o{ KNOWLEDGE_ENTRIES : classifies
+    USERS ||--o{ KNOWLEDGE_ENTRIES : authors
+    DOCUMENTS ||--o| KNOWLEDGE_ENTRIES : syncs
+    KNOWLEDGE_ENTRIES ||--o{ KNOWLEDGE_ENTRY_TAGS : tagged_with
+    TAGS ||--o{ KNOWLEDGE_ENTRY_TAGS : labels
 ```
 
-### 2.2 documents 表
+### 2.2 关键外键与级联策略
 
-用于保存上传文档的元数据和原始文本。
-
-| 字段 | 类型 | 约束 | 说明 |
-| --- | --- | --- | --- |
-| id | VARCHAR(64) | 主键 | UUID 文档编号 |
-| file_name | VARCHAR(512) | 非空 | 原始文件名 |
-| extension | VARCHAR(32) | 非空 | 文件扩展名 |
-| size_bytes | BIGINT | 非空 | 文件字节数 |
-| char_count | INTEGER | 非空 | 文本字符数 |
-| content | CLOB/LONGTEXT | 非空 | 文档原始文本 |
-| uploaded_at | TIMESTAMP | 非空 | 上传时间 |
-
-### 2.3 document_chunks 表
-
-用于保存文档切分后的知识片段。`document_id` 关联 `documents.id`，并设置 `ON DELETE CASCADE`，因此删除文档时对应的 Chunks 会自动删除。
-
-| 字段 | 类型 | 约束 | 说明 |
-| --- | --- | --- | --- |
-| id | VARCHAR(64) | 主键 | UUID Chunk 编号 |
-| document_id | VARCHAR(64) | 外键、非空 | 所属文档编号 |
-| chunk_index | INTEGER | 非空 | Chunk 顺序，从 0 开始 |
-| start_offset | INTEGER | 非空 | 在规范化文本中的起始位置 |
-| end_offset | INTEGER | 非空 | 在规范化文本中的结束位置 |
-| char_count | INTEGER | 非空 | Chunk 字符数 |
-| content | CLOB/LONGTEXT | 非空 | Chunk 文本内容 |
-
-### 2.4 chat_history 表
-
-用于保存每次智能问答的主要信息。
-
-| 字段 | 类型 | 约束 | 说明 |
-| --- | --- | --- | --- |
-| id | VARCHAR(64) | 主键 | UUID 历史编号 |
-| question | CLOB/LONGTEXT | 非空 | 用户问题 |
-| answer | CLOB/LONGTEXT | 非空 | 模型回答 |
-| model | VARCHAR(128) | 非空 | 使用的模型名称 |
-| citation_count | INTEGER | 非空 | 引用数量 |
-| created_at | TIMESTAMP | 非空 | 问答创建时间 |
-
-### 2.5 chat_history_citations 表
-
-用于保存回答生成时的引用快照。该表通过 `history_id` 关联 `chat_history.id` 并设置级联删除，但 `document_id` 和 `chunk_id` 不设置外键。这样即使用户后来删除原文档，历史回答仍能展示当时的引用依据。
-
-| 字段 | 类型 | 约束 | 说明 |
-| --- | --- | --- | --- |
-| history_id | VARCHAR(64) | 联合主键、外键 | 所属问答历史编号 |
-| citation_order | INTEGER | 联合主键 | 引用顺序 |
-| document_id | VARCHAR(64) | 非空 | 原文档编号快照 |
-| chunk_id | VARCHAR(64) | 非空 | 原 Chunk 编号快照 |
-| file_name | VARCHAR(512) | 非空 | 文件名快照 |
-| chunk_index | INTEGER | 非空 | Chunk 顺序快照 |
-| score | INTEGER | 非空 | 关键词匹配分数 |
-| preview | CLOB/TEXT | 非空 | 引用内容预览 |
+| 关联关系 | 外键删除策略 | 设计目的 |
+| --- | --- | --- |
+| `document_chunks.document_id` → `documents.id` | `ON DELETE CASCADE` | 删除文档时自动清理切片，防止孤立碎片 |
+| `chat_history_citations.history_id` → `chat_history.id` | `ON DELETE CASCADE` | 清空历史时同步清理引用快照 |
+| `chat_history.user_id` → `users.id` | `ON DELETE CASCADE` | 关联提问用户实现问答历史隔离 |
+| `user_roles` → `users` / `roles` | `ON DELETE CASCADE` | 删除用户或角色时自动清理关联关系 |
+| `knowledge_entries.category_id` / `author_id` / `document_id` | `ON DELETE SET NULL` | 删除分类、作者或关联文档时保留有价值的知识正文 |
+| `knowledge_entry_tags` → `knowledge_entries` / `tags` | `ON DELETE CASCADE` | 删除条目或标签时自动清理多对多关联行 |
 
 ## 3. 核心接口设计
 
-系统接口统一使用 `/api` 前缀，并通过 `ApiResponse` 返回成功状态、提示信息和业务数据。
+系统接口统一使用 `/api` 前缀与 `ApiResponse` 统一响应结构。除 `/api/health`、`/api/auth/login`、`/api/auth/register` 外，均需携带 `Authorization: Bearer <token>` 请求头。
 
-| 请求方式 | 接口路径 | 主要作用 | 关键参数或返回值 |
+| 模块 | 请求方式与路径 | 权限要求 | 主要作用 |
 | --- | --- | --- | --- |
-| GET | `/api/health` | 检查后端状态 | 返回服务名称和 `UP` 状态 |
-| POST | `/api/documents/upload` | 上传并解析文档 | `multipart/form-data`，字段名为 `file` |
-| GET | `/api/documents` | 查询文档列表 | 返回文档元数据、预览和 Chunk 数量 |
-| GET | `/api/documents/{documentId}/chunks` | 查询文档 Chunks | 返回内容、顺序、字符数和位置范围 |
-| DELETE | `/api/documents/{documentId}` | 删除文档 | 文档 Chunks 通过外键级联删除 |
-| POST | `/api/chat` | 执行知识库问答 | 问题、模型、temperature、maxTokens |
-| GET | `/api/chat/history` | 查询最近问答历史 | `limit` 默认 20，最大按 50 处理 |
-| DELETE | `/api/chat/history` | 清空问答历史 | 引用快照同步级联删除 |
-| POST | `/api/retrieval/debug` | 调试关键词检索 | 问题和 Top-K，不调用大模型 |
-| POST | `/api/retrieval/vector-debug` | 调试向量检索 | 问题和 Top-K，调用 Python 服务 |
-| POST | `/api/embeddings/debug` | 调试文本向量生成 | 文本，返回 64 维向量及预览 |
+| 健康检查 | `GET /api/health` | 公开 | 返回服务名与 `UP` 状态 |
+| 认证 | `POST /api/auth/register`、`POST /api/auth/login` | 公开 | 注册普通用户 / 登录签发 Token |
+| 认证 | `GET /api/auth/me`、`PUT /api/auth/password` | 已登录 | 获取当前用户信息 / 修改密码 |
+| 用户管理 | `GET /api/users`、`PUT /api/users/{id}/role`、`PUT /api/users/{id}/status` | 管理员 | 查看用户、切换角色、启禁用账号 |
+| 文档管理 | `GET /api/documents`、`GET /api/documents/{id}/chunks` | 已登录 | 查询已上传文档列表与切片详情 |
+| 文档管理 | `POST /api/documents/upload`、`DELETE /api/documents/{id}` | 管理员 | 上传解析文档 / 级联删除文档 |
+| 知识条目 | `GET /api/knowledge-entries`、`GET /api/knowledge-entries/{id}` | 已登录 | 按关键词/分类/标签筛选条目、查看详情 |
+| 知识条目 | `POST / PUT / DELETE /api/knowledge-entries` | 管理员 | 新增、编辑、删除条目并同步更新 Chunks |
+| 分类标签 | `GET /api/categories`、`GET /api/tags` | 已登录 | 查询分类与标签及关联条目数 |
+| 分类标签 | `POST / PUT / DELETE /api/categories`、`/api/tags` | 管理员 | 新增、重命名、删除分类与标签 |
+| 检索与问答 | `POST /api/retrieval/debug`、`POST /api/retrieval/vector-debug` | 已登录 | 关键词检索与向量检索对比调试 |
+| 检索与问答 | `POST /api/chat`、`GET / DELETE /api/chat/history` | 已登录 | 执行 RAG 问答及查询/清空个人历史 |
 
-### 3.1 智能问答请求示例
+## 4. 文本切分、知识条目同步与检索实现
 
-```json
-{
-  "question": "为什么切分文档时需要 overlap？",
-  "model": "deepseek-v4-flash",
-  "temperature": 0.3,
-  "maxTokens": 512
-}
-```
+### 4.1 固定窗口切分规则
 
-后端会校验问题和模型不能为空，`temperature` 范围为 0 至 2，`maxTokens` 范围为 128 至 8192。
+- `chunkSize = 500`：每个 Chunk 最多 500 个字符。
+- `overlap = 80`：相邻 Chunk 保留 80 个字符重叠，缓解切分边界割裂语义的问题。
+- 在线新建或编辑知识条目时，在同一事务内将「标题 + 正文」复用 `ChunkService` 切分写入 `document_chunks`，并在 `documents` 中以 `extension = 'entry'` 标记；文档管理接口过滤 `extension <> 'entry'`，而检索服务扫描全部 `document_chunks`，实现上传文档与在线知识条目的统一召回。
 
-### 3.2 检索调试请求示例
+### 4.2 关键词检索与问答流程
 
-```json
-{
-  "question": "文档删除后 Chunk 如何处理？",
-  "topK": 5
-}
-```
-
-`topK` 的有效范围为 1 至 10。检索调试接口只返回召回结果，不调用 DeepSeek，可以用于定位回答不准确是检索问题还是生成问题。
-
-## 4. Chunk 切分与关键词检索实现
-
-### 4.1 文本预处理
-
-上传文件通过格式、大小、空内容和同名校验后，系统使用 UTF-8 读取文本，并执行以下规范化处理：
-
-1. 将 Windows 换行符 `\r\n` 和单独的 `\r` 统一为 `\n`。
-2. 将连续空格和制表符压缩为一个空格。
-3. 删除文本首尾空白字符。
-
-### 4.2 Chunk 切分规则
-
-当前系统使用固定窗口切分：
-
-- `chunkSize = 500`，每个 Chunk 最多 500 个字符。
-- `overlap = 80`，相邻 Chunk 重叠 80 个字符。
-- 第一个 Chunk 从位置 0 开始。
-- 当前片段结束位置为 `min(start + 500, 文本长度)`。
-- 若文本尚未结束，下一个起始位置为 `end - 80`。
-
-例如，一篇长度为 1000 个字符的文档会按照以下范围切分：
-
-```text
-Chunk 0: [0, 500)
-Chunk 1: [420, 920)
-Chunk 2: [840, 1000)
-```
-
-使用 overlap 可以减少完整句子或知识点恰好位于切分边界时造成的语义丢失。
-
-### 4.3 关键词检索流程
-
-关键词检索主链路包括以下步骤：
-
-1. 将问题转换为小写。
-2. 使用正则表达式提取中文、英文和数字词项。
-3. 忽略长度小于 2 的词项。
-4. 对长度大于 2 的中文词项额外生成连续 2-gram。
-5. 统计各词项在每个 Chunk 中出现的次数。
-6. 只保留得分大于 0 的 Chunks。
-7. 按得分降序排列，返回 Top-K 结果。
-
-设问题得到的词项集合为 `T`，词项 `t` 在片段 `c` 中的出现次数为 `count(c,t)`，则当前匹配分数可以表示为：
+关键词检索对问题做小写化、中英文词项提取及中文 2-gram 切分，按词项出现频次累加计算得分并返回 Top-K：
 
 ```text
 score(c, q) = Σ count(c, t),  t ∈ T
 ```
 
-该方法计算简单、结果容易解释，适合作为毕业设计系统的稳定主链路。它不属于复杂算法优化。
-
-### 4.4 智能问答流程
-
 ```mermaid
 sequenceDiagram
-    actor User as 用户
-    participant Vue as Vue 前端
+    actor User as 登录用户
+    participant Vue as Vue 3 + Element Plus
+    participant Auth as AuthInterceptor
     participant Boot as Spring Boot
-    participant DB as H2/MySQL
-    participant LLM as DeepSeek
+    participant DB as MySQL 8.1 / H2
+    participant LLM as DeepSeek API
 
     User->>Vue: 输入问题并发送
-    Vue->>Boot: POST /api/chat
-    Boot->>DB: 查询文档和 Chunks
-    Boot->>Boot: 关键词匹配并选择 Top-3
-    Boot->>LLM: 问题 + 检索上下文
+    Vue->>Auth: POST /api/chat (Bearer Token)
+    Auth->>DB: 校验 Token 与账号状态
+    Auth->>Boot: 放行并注入当前用户
+    Boot->>DB: 查询文档与知识条目 Chunks
+    Boot->>Boot: 关键词 2-gram 匹配 Top-3
+    Boot->>LLM: 问题 + 检索上下文 Prompt
     LLM-->>Boot: 生成回答
-    Boot->>DB: 保存问答和引用快照
-    Boot-->>Vue: 回答、模型、citations
-    Vue-->>User: 展示回答与引用来源
+    Boot->>DB: 按 user_id 保存问答历史与引用快照
+    Boot-->>Vue: 返回回答、模型与 citations
+    Vue-->>User: 展示回答与可核对来源
 ```
 
-## 5. 系统测试用例与结果
+## 5. 系统测试与实验分析
 
-### 5.1 测试环境
+### 5.1 自动化测试结论
 
-| 项目 | 配置 |
-| --- | --- |
-| 后端框架 | Spring Boot 3.3.5 |
-| Java 版本 | Java 21 |
-| 测试框架 | JUnit 5、Spring Boot Test、MockMvc、Mockito |
-| 测试数据库 | H2 内存数据库 |
-| 前端验证 | Vite 生产构建 |
-
-### 5.2 自动化测试用例
-
-| 编号 | 测试内容 | 预期结果 | 当前结果 |
-| --- | --- | --- | --- |
-| T01 | 无 API Key 时执行聊天 | 返回模拟回答且接口成功 | 通过 |
-| T02 | 上传匹配文档后执行聊天 | 回答中包含文件名、Chunk 和分数引用 | 通过 |
-| T03 | 查询和清空问答历史 | 可恢复引用快照并成功清空 | 通过 |
-| T04 | 调试 embedding 接口 | 返回指定维度的向量数据 | 通过 |
-| T05 | 上传 Markdown 文档 | 返回文档编号、字符数、预览和解析状态 | 通过 |
-| T06 | 上传不支持的 PNG 文件 | 返回 400 错误和失败响应 | 通过 |
-| T07 | 重复上传同名文件 | 返回 400 和同名文档提示 | 通过 |
-| T08 | 上传长文本 | 文本被切分为多个 Chunks | 通过 |
-| T09 | 查询文档列表 | 列表包含已上传文档 | 通过 |
-| T10 | 删除文档 | 文档及对应 Chunks 被删除 | 通过 |
-| T11 | 后端健康检查 | 返回成功和 `UP` 状态 | 通过 |
-| T12 | 关键词检索调试 | 不调用 LLM 并返回匹配 Chunks | 通过 |
-| T13 | 无空格中文问题检索 | 通过中文 2-gram 命中相关片段 | 通过 |
-| T14 | 向量检索调试 | 返回维度、扫描数量、相似度和 Top-K | 通过 |
-
-### 5.3 测试结论
-
-当前后端共执行 14 项自动化测试，结果为：
+后端基于 JUnit 5、Spring Boot Test 与 MockMvc 编写 12 个测试类、共 **24 项自动化测试**，覆盖健康检查、认证注册改密、401/403 权限拦截、禁用账号旧 Token 即时失效、双用户问答历史隔离、文档上传校验与级联删除、知识条目 CRUD 与编辑同步检索、分类标签删除保留正文、关键词检索与向量检索 HTTP 协议兼容测试：
 
 ```text
-Tests run: 14
-Failures: 0
-Errors: 0
-Skipped: 0
+Tests run: 24, Failures: 0, Errors: 0, Skipped: 0
 Result: BUILD SUCCESS
 ```
 
-前端执行 `npm run build` 后可以正常生成生产文件，说明 Vue 模板、JavaScript 和 CSS 能够通过构建检查。自动化测试主要验证业务接口和核心服务，真实 DeepSeek 网络调用、不同浏览器显示效果和大量文档性能仍需通过人工测试补充。
+前端基于 Vite + Vue 3 + Element Plus 执行 `npm run build` 构建通过，且已完成本机 MySQL 8.1 实库全流程人工验证。
 
-### 5.4 建议保留的人工测试记录
+### 5.2 检索效果对比与响应时间实测（2026-12-27）
 
-| 编号 | 操作 | 观察内容 |
+使用固定测试语料（3 篇 Markdown 文档 + 1 条同步知识条目，共 7 个 chunks）和 15 道带参考答案与预期来源的测试问题（见 `docs/experiments/test-questions.json`），在真实运行的 Spring Boot 与 Python Embedding 服务上开展对比实验（详细逐题数据见 `docs/experiments/experiment-report.md`）：
+
+| 对比维度 | 关键词检索（2-gram 词频） | 向量检索（64 维 Hashing 余弦） |
 | --- | --- | --- |
-| M01 | 上传固定演示文档 | 文档数、字符数和 Chunk 数正确更新 |
-| M02 | 打开文档详情 | Chunk 内容、顺序、字符数和位置正确 |
-| M03 | 点击“只检索” | 返回片段与问题相关，不产生模型费用 |
-| M04 | 点击“发送” | 返回 DeepSeek 回答并显示引用来源 |
-| M05 | 打开问答历史 | 能恢复刚才的回答和引用快照 |
-| M06 | 调整浏览器宽度与缩放 | 导航、输入框和内容区域不横向溢出 |
+| 库内 13 题 Hit@1（首位命中） | **10 / 13 (76.9%)** | 8 / 13 (61.5%) |
+| 库内 13 题 Hit@3（前 3 命中） | **13 / 13 (100.0%)** | **13 / 13 (100.0%)** |
+| A 类原词匹配 Hit@1（6 题） | 5 / 6 (83.3%) | **6 / 6 (100.0%)** |
+| B 类近义口语改写 Hit@1（5 题） | **3 / 5 (60.0%)** | 1 / 5 (20.0%) |
+| C 类知识条目同步 Hit@1（2 题） | **2 / 2 (100.0%)** | 1 / 2 (50.0%) |
+| D 类库外无关问题（2 题） | 弱误召回 1 条（`score = 1`） | 误召回 3 条（`score ≈ 0.65`） |
+| 平均响应时间（45 次实测） | **14.73 ms**（P95 `29.65 ms`） | 46.45 ms（P95 `65.39 ms`） |
 
-## 6. 关键词检索与向量检索的简单对比
+**核心接口响应时间基准**：健康检查 `14.23 ms`、知识条目查询 `13.19 ms`、文档列表 `18.88 ms`、问答主链路（不含外部 LLM 网络耗时）`21.67 ms`、历史查询 `21.81 ms`、登录（含 PBKDF2 65536 次迭代）`197.35 ms`。
 
-### 6.1 当前实现对比
+**实验分析结论**：
+1. 关键词检索在库内问题上达到 76.9% 的 Hit@1 和 100% 的 Hit@3，且平均耗时仅 14.73 ms，适合作为当前系统的稳定主链路。
+2. 调试版 64 维 Hashing 向量服务并非语义预训练模型，面对口语改写（B 类）和库外无关问题（D 类）容易产生哈希碰撞，且每次查询需对全部 chunks 实时请求 Python 服务，耗时约为关键词检索的 3.15 倍。
+3. 针对库外无关问题中因通用词（「需要」）导致的 `score = 1` 弱命中，后续可通过停用词过滤与最低分数阈值进一步收敛。
 
-| 对比项 | 关键词检索 | 向量检索调试 |
-| --- | --- | --- |
-| 当前定位 | 智能问答主链路 | 扩展实验和调试功能 |
-| 输入处理 | 词项提取和中文 2-gram | 字符及 2-gram hashing embedding |
-| 相关性计算 | 词项出现次数累加 | 64 维向量余弦相似度 |
-| 外部依赖 | 无额外模型服务 | 依赖 Python embedding 服务 |
-| 优点 | 简单、稳定、速度快、结果容易解释 | 可以比较文本整体特征，不要求词项完全一致 |
-| 不足 | 同义词或表达差异较大时可能无法命中 | 当前不是语义模型，且每次查询会重新计算 Chunk 向量 |
-| 答辩讲法 | 系统主要检索方式 | 用于验证向量检索链路和对比结果 |
+## 6. 系统不足与后续展望
 
-### 6.2 向量检索计算方式
+### 6.1 当前不足
 
-Python 服务将文本转换为 64 维 hashing 向量并进行 L2 归一化。Spring Boot 分别获取问题向量和 Chunk 向量，然后计算余弦相似度：
+1. **文档格式有限**：当前支持 TXT 和 Markdown，尚未支持 PDF、Word 文档解析。
+2. **向量表示与索引方式仍为实验版**：当前 Python 服务使用 64 维 Hashing 向量且查询时逐片实时计算，尚不具备真实中文语义 Embedding 模型的泛化能力与大规模索引效率。
+3. **关键词排序策略较轻量**：未引入 BM25 权重、停用词表和最低相关性阈值。
+4. **交互模式以单轮问答为主**：暂未实现流式输出（SSE）与多轮上下文对话记忆。
 
-```text
-cosine(q, c) = (q · c) / (||q|| × ||c||)
-```
+### 6.2 后续展望
 
-系统按照相似度从高到低返回 Top-K Chunks。当前实现会在每次查询时遍历全部 Chunks，并逐个请求 embedding，因此只适合小规模文档和功能验证。
-
-### 6.3 对比实验建议
-
-论文中可以使用同一份固定知识库和同一组问题，分别记录两种检索方式的首位命中文档、Top-K 结果和人工相关性判断。建议至少准备以下三类问题：
-
-1. 包含文档原词的问题，用于验证关键词检索。
-2. 使用近义表达的问题，用于观察两种方式的差异。
-3. 与知识库无关的问题，用于观察无关召回情况。
-
-在没有完成实际实验记录前，不应在论文中填写虚构的准确率、召回率或响应时间。
-
-## 7. 系统不足与后续展望
-
-### 7.1 当前不足
-
-1. **文档格式有限。** 当前只支持 TXT 和 Markdown，尚未支持 PDF、Word 等常用格式。
-2. **向量表示能力有限。** 当前 embedding 使用 hashing 方法，不具备真实预训练模型的语义理解能力。
-3. **向量检索效率有限。** 系统每次查询都会重新计算全部 Chunk 向量，文档数量增加后响应时间会明显上升。
-4. **检索策略较简单。** 关键词得分仅统计出现次数，没有使用 BM25、停用词、同义词或真实重排模型。
-5. **缺少用户权限。** 当前是单用户本地系统，没有账号、角色和不同用户知识库隔离。
-6. **缺少系统化效果评估。** 尚未建立标准问题集和人工标注结果，不能给出可靠的召回率等指标。
-7. **部署自动化不足。** 已有部署说明，但尚未提供 Docker Compose 或统一的一键启动与健康检查脚本。
-8. **前端地址配置固定。** 当前 API 地址为本机 `127.0.0.1:8080`，部署时需要改为环境变量。
-9. **外部服务测试有限。** 自动化测试没有直接调用真实 DeepSeek，避免测试依赖网络和消耗 API 额度。
-
-### 7.2 后续展望
-
-后续可以在不改变系统总体结构的情况下逐步扩展：
-
-1. 使用 PDFBox 等工具增加 PDF 文本解析，但需要明确暂不处理扫描版 PDF 的 OCR。
-2. 将 hashing embedding 替换为真实中文 embedding 模型。
-3. 在文档上传时预计算 Chunk 向量并持久化，避免查询时重复计算。
-4. 使用向量数据库或支持向量字段的数据库完成近似相似度检索。
-5. 建立固定测试集，对关键词检索和向量检索进行人工相关性评价。
-6. 将前端 API 地址改为环境变量，并增加一键启动或 Docker Compose 部署。
-7. 根据实际应用需要增加用户登录和知识库隔离，但不作为当前毕业设计的必做内容。
-
-### 7.3 答辩总结建议
-
-本系统已经完成从文档上传、文本切分、数据持久化、知识检索、大模型生成到引用追溯和历史管理的完整业务链路。系统重点在于知识库问答应用的设计与实现，而不是算法创新。关键词检索保证主流程稳定和可解释，向量检索调试展示了系统后续接入真实语义模型的扩展能力。
+1. 接入 PDFBox / Apache POI 扩展 PDF 与 Word 文本解析能力。
+2. 将 Python 调试版 Hashing 向量替换为真实中文语义 Embedding 模型，并在文档/条目入库时预计算持久化向量。
+3. 在关键词检索中增加停用词过滤与得分阈值，结合向量检索构建混合检索与重排策略。
+4. 引入 SSE 流式响应与 Docker Compose 一键编排部署，提升用户体验与运维效率。

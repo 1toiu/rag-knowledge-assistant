@@ -1,0 +1,107 @@
+[
+  {
+    "id": "Q01",
+    "category": "A-原词直接匹配",
+    "question": "文档切分时每个 chunk 最多包含多少字符，overlap 保留多少字符？",
+    "expectedSource": "doc1-rag-architecture.md",
+    "referenceAnswer": "每个 chunk 最多包含 500 个字符，相邻 chunk 保留 80 个字符的 overlap。"
+  },
+  {
+    "id": "Q02",
+    "category": "A-原词直接匹配",
+    "question": "系统上传文档时支持哪些文件格式，大小上限是多少？",
+    "expectedSource": "doc1-rag-architecture.md",
+    "referenceAnswer": "支持 TXT、MD、Markdown 格式，单个文件大小上限为 5MB。"
+  },
+  {
+    "id": "Q03",
+    "category": "A-原词直接匹配",
+    "question": "Python Embedding 调试服务监听哪个端口，生成的向量是多少维？",
+    "expectedSource": "doc1-rag-architecture.md",
+    "referenceAnswer": "监听 8001 端口，生成 64 维归一化向量。"
+  },
+  {
+    "id": "Q04",
+    "category": "A-原词直接匹配",
+    "question": "用户密码采用什么哈希算法存储，Token 有效期默认是多少小时？",
+    "expectedSource": "doc2-security-and-auth.md",
+    "referenceAnswer": "密码采用 PBKDF2WithHmacSHA256 加随机盐哈希存储，HMAC-SHA256 Token 默认有效期为 24 小时。"
+  },
+  {
+    "id": "Q05",
+    "category": "A-原词直接匹配",
+    "question": "普通用户访问管理员接口会返回什么 HTTP 状态码？",
+    "expectedSource": "doc2-security-and-auth.md",
+    "referenceAnswer": "未登录返回 HTTP 401，普通用户越权访问管理员接口返回 HTTP 403。"
+  },
+  {
+    "id": "Q06",
+    "category": "A-原词直接匹配",
+    "question": "删除分类或标签后，knowledge_entries 表中的知识正文会怎样处理？",
+    "expectedSource": "doc3-database-and-mysql.md",
+    "referenceAnswer": "通过 ON DELETE SET NULL 和中间表级联清理，知识条目正文会被完整保留。"
+  },
+  {
+    "id": "Q07",
+    "category": "B-近义口语改写",
+    "question": "为什么切文章的时候相邻两段要留一点重复内容？",
+    "expectedSource": "doc1-rag-architecture.md",
+    "referenceAnswer": "避免完整语义在切分边界刚好被截断（80 字符重叠区域）。"
+  },
+  {
+    "id": "Q08",
+    "category": "B-近义口语改写",
+    "question": "如果资料库里压根没提到我问的事情，系统应该怎么回复？",
+    "expectedSource": "doc1-rag-architecture.md",
+    "referenceAnswer": "提示词要求模型明确说明资料不足，避免凭空编造。"
+  },
+  {
+    "id": "Q09",
+    "category": "B-近义口语改写",
+    "question": "要是管理员把某个员工账号停用了，他手里之前的登录凭证还能继续用吗？",
+    "expectedSource": "doc2-security-and-auth.md",
+    "referenceAnswer": "不能，后端每次鉴权都会实时查库确认账号启用状态，禁用后旧 Token 立即失效。"
+  },
+  {
+    "id": "Q10",
+    "category": "B-近义口语改写",
+    "question": "不同账号之间能互相偷看别人的提问记录吗？",
+    "expectedSource": "doc2-security-and-auth.md",
+    "referenceAnswer": "不能，chat_history 按 user_id 隔离，每个用户只能查看和清空自己的问答历史。"
+  },
+  {
+    "id": "Q11",
+    "category": "B-近义口语改写",
+    "question": "原文件删掉以后，以前问过的历史回答还能看到出处吗？",
+    "expectedSource": "doc3-database-and-mysql.md",
+    "referenceAnswer": "可以，chat_history_citations 保存引用快照且不对文档编号设外键，原文档删除后仍保留出处。"
+  },
+  {
+    "id": "Q12",
+    "category": "C-知识条目同步",
+    "question": "答辩演示前需要重点检查哪三个本地服务端口？",
+    "expectedSource": "[知识条目] 毕业答辩现场演示检查清单",
+    "referenceAnswer": "需要检查 MySQL 3306、Spring Boot 8080、前端 Vite 5173 及 Python 向量服务 8001。"
+  },
+  {
+    "id": "Q13",
+    "category": "C-知识条目同步",
+    "question": "答辩演示时推荐使用哪两个内置账号对比权限差异？",
+    "expectedSource": "[知识条目] 毕业答辩现场演示检查清单",
+    "referenceAnswer": "推荐使用管理员账号 admin 和普通用户账号 user 对比上传删除与用户管理权限差异。"
+  },
+  {
+    "id": "Q14",
+    "category": "D-库外无关问题",
+    "question": "明天的天气预报大概多少度，出门需要带雨伞吗？",
+    "expectedSource": null,
+    "referenceAnswer": "知识库中无相关资料，应不命中或明确告知资料不足。"
+  },
+  {
+    "id": "Q15",
+    "category": "D-库外无关问题",
+    "question": "家常红烧肉加冰糖炒糖色需要小火炖煮几分钟？",
+    "expectedSource": null,
+    "referenceAnswer": "知识库中无相关资料，应不命中或明确告知资料不足。"
+  }
+]

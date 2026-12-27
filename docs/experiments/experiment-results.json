@@ -1,0 +1,680 @@
+{
+  "executedAt": "2026-12-27T17:51:29",
+  "environment": {
+    "backendUrl": "http://127.0.0.1:18080",
+    "embeddingUrl": "http://127.0.0.1:18001",
+    "database": "H2 in-memory (isolated evaluation instance)",
+    "topK": 3,
+    "roundsPerQuestion": 3,
+    "totalChunksIndexed": 7
+  },
+  "functionalChecks": {
+    "unauthenticatedStatus": 401,
+    "normalUserAdminWriteStatus": 403,
+    "loginLatencyMs": 197.35,
+    "uploadedDocuments": [
+      {
+        "fileName": "doc1-rag-architecture.md",
+        "charCount": 753,
+        "chunkCount": 2,
+        "uploadMs": 75.41
+      },
+      {
+        "fileName": "doc2-security-and-auth.md",
+        "charCount": 705,
+        "chunkCount": 2,
+        "uploadMs": 31.39
+      },
+      {
+        "fileName": "doc3-database-and-mysql.md",
+        "charCount": 870,
+        "chunkCount": 2,
+        "uploadMs": 33.92
+      }
+    ],
+    "syncedKnowledgeEntry": {
+      "id": "a572cb94-27ec-4a0b-9e26-8c405c16d9a9",
+      "title": "毕业答辩现场演示检查清单",
+      "chunkCount": 1,
+      "createMs": 34.87
+    }
+  },
+  "summary": {
+    "inDomainTotal": 13,
+    "outDomainTotal": 2,
+    "inDomainKeyword": {
+      "count": 13,
+      "hitAt1Count": 10,
+      "hitAt1Rate": 76.9,
+      "hitAt3Count": 13,
+      "hitAt3Rate": 100.0
+    },
+    "inDomainVector": {
+      "count": 13,
+      "hitAt1Count": 8,
+      "hitAt1Rate": 61.5,
+      "hitAt3Count": 13,
+      "hitAt3Rate": 100.0
+    },
+    "outDomainKeywordZeroFalsePositive": 0,
+    "outDomainVectorZeroFalsePositive": 0,
+    "byCategory": {
+      "A-原词直接匹配": {
+        "keyword": {
+          "count": 6,
+          "hitAt1Count": 5,
+          "hitAt1Rate": 83.3,
+          "hitAt3Count": 6,
+          "hitAt3Rate": 100.0
+        },
+        "vector": {
+          "count": 6,
+          "hitAt1Count": 6,
+          "hitAt1Rate": 100.0,
+          "hitAt3Count": 6,
+          "hitAt3Rate": 100.0
+        }
+      },
+      "B-近义口语改写": {
+        "keyword": {
+          "count": 5,
+          "hitAt1Count": 3,
+          "hitAt1Rate": 60.0,
+          "hitAt3Count": 5,
+          "hitAt3Rate": 100.0
+        },
+        "vector": {
+          "count": 5,
+          "hitAt1Count": 1,
+          "hitAt1Rate": 20.0,
+          "hitAt3Count": 5,
+          "hitAt3Rate": 100.0
+        }
+      },
+      "C-知识条目同步": {
+        "keyword": {
+          "count": 2,
+          "hitAt1Count": 2,
+          "hitAt1Rate": 100.0,
+          "hitAt3Count": 2,
+          "hitAt3Rate": 100.0
+        },
+        "vector": {
+          "count": 2,
+          "hitAt1Count": 1,
+          "hitAt1Rate": 50.0,
+          "hitAt3Count": 2,
+          "hitAt3Rate": 100.0
+        }
+      },
+      "D-库外无关问题": {
+        "keyword": {
+          "count": 2,
+          "hitAt1Count": 0,
+          "hitAt1Rate": 0.0,
+          "hitAt3Count": 0,
+          "hitAt3Rate": 0.0
+        },
+        "vector": {
+          "count": 2,
+          "hitAt1Count": 0,
+          "hitAt1Rate": 0.0,
+          "hitAt3Count": 0,
+          "hitAt3Rate": 0.0
+        }
+      }
+    },
+    "keywordLatencyMs": {
+      "avg": 14.73,
+      "min": 5.29,
+      "max": 33.12,
+      "p95": 29.65
+    },
+    "vectorLatencyMs": {
+      "avg": 46.45,
+      "min": 28.36,
+      "max": 70.29,
+      "p95": 65.39
+    }
+  },
+  "endpointLatencySummaryMs": {
+    "GET /api/health": {
+      "avg": 14.23,
+      "min": 3.24,
+      "max": 28.92,
+      "p95": 28.92
+    },
+    "GET /api/documents": {
+      "avg": 18.88,
+      "min": 7.23,
+      "max": 28.05,
+      "p95": 28.05
+    },
+    "GET /api/knowledge-entries": {
+      "avg": 13.19,
+      "min": 5.18,
+      "max": 34.01,
+      "p95": 34.01
+    },
+    "POST /api/chat (mock)": {
+      "avg": 21.67,
+      "min": 7.65,
+      "max": 48.94,
+      "p95": 48.94
+    },
+    "GET /api/chat/history": {
+      "avg": 21.81,
+      "min": 7.1,
+      "max": 30.29,
+      "p95": 30.29
+    }
+  },
+  "questions": [
+    {
+      "id": "Q01",
+      "category": "A-原词直接匹配",
+      "question": "文档切分时每个 chunk 最多包含多少字符，overlap 保留多少字符？",
+      "expectedSource": "doc1-rag-architecture.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 14,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc3-database-and-mysql.md",
+          "doc3-database-and-mysql.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 12.19
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.6464,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 56.62
+      }
+    },
+    {
+      "id": "Q02",
+      "category": "A-原词直接匹配",
+      "question": "系统上传文档时支持哪些文件格式，大小上限是多少？",
+      "expectedSource": "doc1-rag-architecture.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 12,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc3-database-and-mysql.md",
+          "doc3-database-and-mysql.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 17.22
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.6308,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 56.21
+      }
+    },
+    {
+      "id": "Q03",
+      "category": "A-原词直接匹配",
+      "question": "Python Embedding 调试服务监听哪个端口，生成的向量是多少维？",
+      "expectedSource": "doc1-rag-architecture.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 11,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 15.32
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.7792,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 46.6
+      }
+    },
+    {
+      "id": "Q04",
+      "category": "A-原词直接匹配",
+      "question": "用户密码采用什么哈希算法存储，Token 有效期默认是多少小时？",
+      "expectedSource": "doc2-security-and-auth.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 21,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 20.55
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 0.718,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 57.4
+      }
+    },
+    {
+      "id": "Q05",
+      "category": "A-原词直接匹配",
+      "question": "普通用户访问管理员接口会返回什么 HTTP 状态码？",
+      "expectedSource": "doc2-security-and-auth.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 29,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 16.38
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 0.7299,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 38.05
+      }
+    },
+    {
+      "id": "Q06",
+      "category": "A-原词直接匹配",
+      "question": "删除分类或标签后，knowledge_entries 表中的知识正文会怎样处理？",
+      "expectedSource": "doc3-database-and-mysql.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc3-database-and-mysql.md",
+        "top1Score": 20,
+        "top3Sources": [
+          "doc3-database-and-mysql.md",
+          "doc3-database-and-mysql.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 16.1
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc3-database-and-mysql.md",
+        "top1Score": 0.8045,
+        "top3Sources": [
+          "doc3-database-and-mysql.md",
+          "doc2-security-and-auth.md",
+          "doc3-database-and-mysql.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 46.9
+      }
+    },
+    {
+      "id": "Q07",
+      "category": "B-近义口语改写",
+      "question": "为什么切文章的时候相邻两段要留一点重复内容？",
+      "expectedSource": "doc1-rag-architecture.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc3-database-and-mysql.md",
+        "top1Score": 2,
+        "top3Sources": [
+          "doc3-database-and-mysql.md",
+          "doc1-rag-architecture.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 15.26
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.5702,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 41.66
+      }
+    },
+    {
+      "id": "Q08",
+      "category": "B-近义口语改写",
+      "question": "如果资料库里压根没提到我问的事情，系统应该怎么回复？",
+      "expectedSource": "doc1-rag-architecture.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 4,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 12.91
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc3-database-and-mysql.md",
+        "top1Score": 0.6936,
+        "top3Sources": [
+          "doc3-database-and-mysql.md",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 45.68
+      }
+    },
+    {
+      "id": "Q09",
+      "category": "B-近义口语改写",
+      "question": "要是管理员把某个员工账号停用了，他手里之前的登录凭证还能继续用吗？",
+      "expectedSource": "doc2-security-and-auth.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 12,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 10.21
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.726,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 38.86
+      }
+    },
+    {
+      "id": "Q10",
+      "category": "B-近义口语改写",
+      "question": "不同账号之间能互相偷看别人的提问记录吗？",
+      "expectedSource": "doc2-security-and-auth.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 5,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 6.41
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 0.6518,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 55.94
+      }
+    },
+    {
+      "id": "Q11",
+      "category": "B-近义口语改写",
+      "question": "原文件删掉以后，以前问过的历史回答还能看到出处吗？",
+      "expectedSource": "doc3-database-and-mysql.md",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "doc3-database-and-mysql.md",
+        "top1Score": 7,
+        "top3Sources": [
+          "doc3-database-and-mysql.md",
+          "doc3-database-and-mysql.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 12.33
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.6972,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md",
+          "doc3-database-and-mysql.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 49.9
+      }
+    },
+    {
+      "id": "Q12",
+      "category": "C-知识条目同步",
+      "question": "答辩演示前需要重点检查哪三个本地服务端口？",
+      "expectedSource": "[知识条目] 毕业答辩现场演示检查清单",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 19,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc1-rag-architecture.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 11.26
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc1-rag-architecture.md",
+        "top1Score": 0.6504,
+        "top3Sources": [
+          "doc1-rag-architecture.md",
+          "doc1-rag-architecture.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": false,
+        "hitAt3": true,
+        "avgMs": 45.49
+      }
+    },
+    {
+      "id": "Q13",
+      "category": "C-知识条目同步",
+      "question": "答辩演示时推荐使用哪两个内置账号对比权限差异？",
+      "expectedSource": "[知识条目] 毕业答辩现场演示检查清单",
+      "keyword": {
+        "matchedCount": 3,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 15,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 17.84
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 0.7356,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": true,
+        "hitAt3": true,
+        "avgMs": 30.32
+      }
+    },
+    {
+      "id": "Q14",
+      "category": "D-库外无关问题",
+      "question": "明天的天气预报大概多少度，出门需要带雨伞吗？",
+      "expectedSource": null,
+      "keyword": {
+        "matchedCount": 1,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 1,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": false,
+        "hitAt3": false,
+        "avgMs": 18.75
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 0.6493,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "doc1-rag-architecture.md"
+        ],
+        "hitAt1": false,
+        "hitAt3": false,
+        "avgMs": 44.71
+      }
+    },
+    {
+      "id": "Q15",
+      "category": "D-库外无关问题",
+      "question": "家常红烧肉加冰糖炒糖色需要小火炖煮几分钟？",
+      "expectedSource": null,
+      "keyword": {
+        "matchedCount": 1,
+        "top1Source": "[知识条目] 毕业答辩现场演示检查清单",
+        "top1Score": 1,
+        "top3Sources": [
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": false,
+        "hitAt3": false,
+        "avgMs": 18.2
+      },
+      "vector": {
+        "matchedCount": 3,
+        "scannedChunkCount": 7,
+        "dimension": 64,
+        "top1Source": "doc2-security-and-auth.md",
+        "top1Score": 0.655,
+        "top3Sources": [
+          "doc2-security-and-auth.md",
+          "doc2-security-and-auth.md",
+          "[知识条目] 毕业答辩现场演示检查清单"
+        ],
+        "hitAt1": false,
+        "hitAt3": false,
+        "avgMs": 42.46
+      }
+    }
+  ]
+}
